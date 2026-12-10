@@ -958,6 +958,19 @@ Verder in orde: alle cijfers in de tabel en de tekst (71,4/58,3/55,0; 50,2/54,6/
 - **C2:** forward checking zou bij ons nooit iets snoeien. Elk incident heeft altijd de waarde "onbehandeld", en de deadline is een doel, geen harde constraint, dus een domein wordt nooit leeg. Het snoeien gebeurt met de grens van branch-and-bound.
 - **C3:** door de waardenvolgorde (vroegste aankomst eerst) is de eerste complete oplossing van de zoektocht een gulzige invoeg-oplossing. Het resultaat bij de knoopgrens is dus nooit slechter dan gulzig, want een oplossing vervangt de beste alleen als ze strikt beter is.
 
+## 2026-11-19: Voorbereiding vragen verdediging (geen code)
+
+**Aanleiding:** studenten die gisteren hun verdediging hadden, kregen vragen over het zoekalgoritme (en de A\*-heuristiek), de HMM, Bayes, het Bayesiaans netwerk, begrippen uit hun eigen verslag, de ground truth, en wat je doet als een blokkade zeker gekend is.
+
+**Gemaakt:** `VERDEDIGING_VRAGEN.md`, in drie delen:
+- de 7 vragen met het antwoord voor ons project, met getallen uit S1 (Bayes N1→N2 met de hand: 0,014 / 0,459 / 0,527; HMM H1→N1 stap voor stap: eind 0,87 / 0,12 / 0,01);
+- theorievragen bij begrippen uit ons verslag en onze code (branch-and-bound, Bellman–Ford, mutation testing, Monte Carlo, least commitment, Yen, Chebyshev);
+- de pipeline van `run.py` en een tabel met elke ontwerpkeuze en haar reden.
+
+**Inzichten:**
+- **Ground truth:** die bestaat niet in de data; de echte status is de verborgen variabele. Monte Carlo trekt de "waarheid" uit onze eigen posterior, dus het test de beslisregels en niet de kansen.
+- **Zekere blokkade:** in de Monte Carlo-uitvoering herplant de responder al met UCS rond de blokkade, maar die kennis is per responder (`known`) en er wordt niet opnieuw gealloceerd. Dat zijn de eerlijke zwaktes.
+
 ---
 
 ## Open punten / volgende stappen
@@ -981,3 +994,302 @@ Verder in orde: alle cijfers in de tabel en de tekst (71,4/58,3/55,0; 50,2/54,6/
 - [ ] Later, als er tijd is: optie 4 (risicotoeslag) en optie 5 (weer afleiden).
 - [x] `main.py` (het PyCharm-voorbeeld) verwijderd.
 - [ ] Punten uit `FINALE_CONTROLE.md` één voor één beslissen en uitvoeren.
+
+---
+
+# Assignment 2: meerdere vaardigheden, shifts en leren
+
+## 2026-12-09: Analyse van opdracht 2
+
+**Eerste relevante prompt** (exacte tekst, nodig voor de LLM-pagina van het verslag):
+> Assignment 2 just dropped. Ik heb die in de directory geplaatst. lees de pdf en bekijk het zipbestand. Voor nu wil ik geen code. net als bij de eerste assignment wil ik eerst dat we begrijpen wat er gevraagd wordt van ons en hoe we deze hele taak kunnen opsplitsen in relevante stukken die we dan stap voor stap zullen opbouwen.
+
+**Wat er gevraagd wordt:** (1) het model van opdracht 1 aanpassen aan incidenten met meerdere vaardigheden, shifts (vrij ≠ in dienst) en incidenten die vrijgegeven worden tijdens de simulatie; dat is de baseline, apart getest. (2) Eén leercomponent (RL of DL) die een echte beslissing beïnvloedt, getraind op trainingsdagen, ingesteld op validatiedagen en bevroren geëvalueerd tegen de baseline. (3) Verslag van 4 pagina's + LLM-pagina; mondeling met een gewijzigde vereiste. Deadline 11 december 2026, 23:59.
+
+**Vaststellingen uit het pakket (één gegenereerde dag, seed 42):** 420 incidenten in 12 uur (A1: ±10 per scenario), 43% vraagt 2 vaardigheden (nooit meer), 150 knopen, 558 wegen, 30 responders waarvan telkens een deel in dienst. Alleen R5 en R10 hebben zelf "Medical emergency" én "Rescue". De generator heeft een patroon per blok van 2 uur (normaal → piek → herstel) en draait de districten elke dag willekeurig; dat patroon mag niet als orakel gebruikt worden, alleen geleerd uit vrijgegeven incidenten.
+
+**Voorgestelde opsplitsing:** A (baseline: data, shifts, teams, vrijgave, validator/statistieken, tests) → B (keuze RL/DL, data/omgeving, training, integratie, bevroren evaluatie) → C (verslag en voorbereiding mondeling). Nog geen keuzes gemaakt.
+
+## 2026-12-09: Opsplitsing in 16 stukken
+
+De student wil geen tijdsplanning volgen ("we gaan hiervoor grinden") en wil Monte Carlo opnieuw inbouwen als dat de kwaliteit verbetert. Eerst de hele opdracht opsplitsen, daarna stuk per stuk kritisch brainstormen.
+
+**Stukken:** A (baseline) 1 data en invoer · 2 wereldmodel en zoeken · 3 responders en shifts · 4 teams · 5 allocatie · 6 simulatielus en vrijgave · 7 uitvoer, validator, statistieken · 8 tests. B (leren) 9 keuze leerprobleem · 10 data/omgeving · 11 model en training · 12 integratie. C (evaluatie) 13 protocol · 14 Monte Carlo. D 15 verslag en reproduceerbaarheid · 16 voorbereiding gewijzigde vereiste.
+
+**Brainstormvolgorde:** 1–5, dan 9 (de leerbeslissing bepaalt welk haakje de simulatielus nodig heeft), dan 6–8, 10–16.
+
+**Feiten (dag seed 42):** alle 30 responders hebben shifts, zonder overlap, binnen [0, 43200]. In dienst per uur: 17–25. Op elk moment is elke vaardigheid gedekt. Elk incident kon bij vrijgave door één responder in dienst alleen gedaan worden (420/420); teams zijn dus nooit nodig, wel een extra mogelijkheid. Speling (deadline − tijdstip) 241–2690 s.
+
+**Kritische vaststelling (A1):** `Scenario` bevat alle incidenten, ook de toekomstige, en `simulate` bouwde de reistijdtabel met alle incidentlocaties. Dat was in effect eerlijk, maar de structuur laat toe in de toekomst te kijken. Voorstel voor stuk 1: stad en incidentstroom scheiden.
+
+**Monte Carlo (stuk 14, nog niet beslist):** verbetert de kwaliteit alleen als de uitvoering gesloten is (de planner herplant wanneer een blokkade ontdekt wordt) en als de wegwaarheid gedeeld wordt tussen baseline en leercomponent (common random numbers). Anders kost het veel rekentijd voor weinig nieuwe informatie.
+
+## 2026-12-09: Stuk 1a, stad en incidentstroom scheiden (keuze A2-1)
+
+**Situatie in A1:** `Scenario` bevatte ook de toekomstige incidenten, en zowel de planner (`simulate`) als de scheidsrechters (validator, statistieken, Monte Carlo) kregen dat object. `simulate` bouwde de reistijdtabel met alle incidentlocaties en sprong met `groupby` naar het volgende tijdstip. De beslissingen gebruikten de toekomst niet (`solve_event` kreeg alleen de incidenten van dat moment), maar de structuur liet het toe.
+
+**Waarom het in A2 zwaarder weegt:** de kenmerken van de leercomponent worden uit incidenten berekend (klassieke plek voor lekken); de opdracht vraagt expliciet "only released incidents"; de stad is vast over alle dagen (wereldmodel en reistijdtabel één keer berekenen); met `release_until` is het volgende tijdstip niet gekend.
+
+**Alternatieven:** A = `Scenario` houden + discipline (minste werk, beschermt niets). B2 = `Scenario` volledig weg (meer werk, geen winst). C = echte informatiemuur, bv. apart proces (overkill; ook de officiële `IncidentGenerator` verbergt `_incidents` alleen achter `release_until`).
+
+**Keuze B1** (beslist door de student):
+- `City` = vaste publieke info (graaf, responders, shifts, wegmeldingen, CPT's, verkeer, HMM). `Scenario(city, incidents)` = één dag.
+- De planner krijgt alleen `City` + een bron met `release_until(t)`; validator, statistieken en Monte Carlo krijgen het volledige `Scenario` (achteraf beoordelen mag alles zien).
+- De bron is "alles met `release_until`": onze CSV-replay én de officiële `IncidentGenerator` passen, zonder extra code. Een test vergelijkt beide.
+- Test zonder vooruitkijken: incidenten na T wijzigen mag niets veranderen aan wat vóór T vastlag (vertrokken taken). Wordt later ook gebruikt voor de leercomponent.
+- Wereldmodel en reistijdtabel (alle knopen) één keer per stad; controle dat de stadsbestanden van alle dagen identiek zijn.
+
+**Eerlijke grenzen (voor het verslag):** Python dwingt niets af; de test is het bewijs, de structuur de preventie. Aanname uit de data: `time_required` is bekend bij de melding.
+
+## 2026-12-10: Rest van stuk 1 en teams (keuzes A2-2 t.e.m. A2-5)
+
+**A2-2 (1b, bron van incidenten):** door A2-1 neemt de planner alles met `release_until(t)` aan. `run.py` en de evaluatie werken op scenariomappen die met de officiële commando's en seeds gegenereerd zijn; een test controleert dat onze CSV-replay exact hetzelfde vrijgeeft als `IncidentGenerator`. Het pakket komt ongewijzigd in `generator/`, gegenereerde dagen in `.gitignore`; onze code importeert `demand_process.py` nooit (dat zou het orakel zijn).
+
+**A2-3 (1c):** de gevraagde vaardigheden van een incident worden een verzameling (`frozenset`). Een vaardigheid die geen enkele responder heeft, blijft een waarschuwing.
+
+**A2-4 (1d, shifts):** per responder gesorteerde intervallen `[start, end)`; fout bij start ≥ end, overlap of onbekende responder. Geen `shifts.csv` (A1-scenario's) = altijd in dienst. Bestand aanwezig maar responder ontbreekt = nooit in dienst + waarschuwing. `time_until_available` blijft "vrij vanaf", los van dienst.
+
+**A2-5 (teams, optie X):** teams komen er. Een team is een minimale groep die samen alle vaardigheden dekt (elk lid brengt iets wat de anderen niet hebben, dus nooit meer leden dan vaardigheden). Bouwen in twee stappen: eerst T0 (alleen responders die alles alleen kunnen), dan teams. T0 blijft bewaard als vergelijking ("wat leveren teams op?"). De baseline voor de leercomponent is de versie mét teams.
+
+**Waarom:** "all skills on scene" gaat over de plaats, niet over één responder. "Medical emergency;Rescue" kan alleen R5/R10, maar 60 paren samen. Dat er altijd één responder is die het alleen kan, komt door een filter in de generator (`available`): erop bouwen zou het orakel gebruiken.
+**Kritisch:** teams kosten capaciteit (twee responders bezet, de eerste wacht). De werklast is zo gekozen dat de bezetting ≈ `target_load`, en die is 1.04–1.22 in de pieken: overbelasting. Of de planner teams vrij mag kiezen of alleen als terugval, beslissen we in stuk 4/5, met metingen van T0.
+**Alternatief Y** (eerst T0, meten, dan pas beslissen of teams er komen) afgewezen: wat de opdracht vraagt, moet het systeem kunnen.
+
+## 2026-12-10: Stuk 2, wereldmodel en zoeken (keuzes A2-6 t.e.m. A2-9)
+
+**Metingen (A1-code op de nieuwe stad):** wereldmodel bouwen 0,013 s; UCS vanuit alle 150 knopen 0,02 s; alle paren bereikbaar. Elke weg heeft 3 meldingen + weer (298 Clear, 242 Rain, 18 Storm). 31/558 wegen onbruikbaar bij τ = 0,5; P(Blocked) bijna altijd extreem (520 < 0,1; 28 > 0,9), van τ = 0,3 tot 0,9 gaat het van 35 naar 28 onbruikbare wegen. 338/558 wegen (61%) zonder verkeersobservaties. Reistijden: mediaan 517 s (p95 980, max 1426); binnen een district 225 s, tussen districten 576 s; dichtste kazerne → knoop mediaan 147 s.
+
+**A2-6 (2a):** Bayes, HMM en UCS ongewijzigd; `build_world` krijgt een `City`. A1-keuze 1 (weer marginaliseren) wordt in deze stad nooit gebruikt, blijft voor de A1-scenario's.
+
+**A2-7 (2b):** dezelfde one-to-all UCS (Dijkstra) als in A1, nu vanuit alle knopen, één keer per stad → volledige reistijdtabel; tijdens de simulatie geen zoeken meer, alleen opzoeken. Gewone UCS per paar afgewezen: honderdduizenden vragen over alle dagen, en een mediaanrit gaat over de halve stad, dus stoppen bij het doel spaart weinig. Floyd–Warshall (O(V³)) kan ook, maar V·UCS is beter voor een ijle graaf en is cursusmateriaal. Kanttekening: de tabel geldt zolang de wereld vast is; bij een ontdekte blokkade (Monte Carlo, gesloten lus) opnieuw berekenen (0,02 s).
+
+**A2-8 (2c, wijziging van A1-keuze 3):** verkeer op wegen zonder observaties = stationaire verdeling (35/39/26%, factor 1,21) in plaats van `initial` (factor 1,11).
+- Argumenten: met `initial` lijken onbekende wegen sneller dan de bekende (mediaan 1,18), dus UCS kiest systematisch routes over onbekend terrein ("geen informatie = goed nieuws"); `initial` is P(X₁) bij de eerste observatie, en zo'n weg heeft er geen; de geobserveerde wegen liggen dicht bij de stationaire verdeling.
+- Afgewezen als enige aanpak: C (`initial` houden en het verschil met Monte Carlo meten). Onze Monte Carlo trekt de waarheid uit de eigen posterior, dus plan en waarheid delen de aanname en het verschil is onzichtbaar; en ook een 2×2 (plan × waarheid) zegt wat een vergissing kost, niet welke verdeling juist is.
+- **C komt er wel bij** als robuustheidstest in stuk 14 (2×2). Daarvoor zijn beide verdelingen nodig, dus wordt het een instelling in `WorldParams` (standaard stationair).
+
+**A2-9 (2d):** het wereldmodel blijft statisch over de dag en over alle dagen (geen tijdsinformatie in de data; de opdracht zegt dat de weginvoer vast is). Beperking voor het verslag: de generator draait de districten van de incidenten elke dag mee met een "storm footprint", maar de wegen veranderen niet mee. τ blijft 0,5; hier nauwelijks gevoelig.
+
+**Gevolg voor later:** een kritiek incident (240–600 s speling) is in de praktijk alleen haalbaar vanuit hetzelfde district → waar vrije responders wachten is belangrijk (argument voor herpositioneren in stuk 9).
+
+## 2026-12-10: Stuk 3, responders en shifts (keuzes A2-10 t.e.m. A2-13)
+
+**Rooster:** shifts meestal 4 u (ook 1, 2, 3 u); pauze altijd precies 2 u; elk uur shiftwissels, tot 7 tegelijk (4 u, 6 u, 10 u); 17 shifts eindigen op 43200 (einde dag), terwijl het laatste uur 31 incidenten heeft met deadlines tot 45162. Werkduur mediaan 1002 s, max 2376 s.
+
+**A2-10 (3a, einde van een shift):** vertrekken mag zolang de responder in dienst is; afwerken mag in overuren. Overuren worden gemeten (statistiek) en mogelijk de laatste tiebreaker in het doel (stuk 5).
+- Afgewezen: (i) hele taak binnen de shift en (iii) aankomst vóór het einde van de shift. Beide maken de incidenten van het laatste uur kunstmatig onbehandelbaar (na 43200 is niemand in dienst), en een hulpdienst laat een incident niet half liggen.
+- Prijs: overuren kosten niets in het doel; daarom meten we ze (afweging deadlines ↔ overuren, gevraagd in de opdracht).
+
+**A2-11 (3b, begin van een shift):** een responder begint elke shift aan zijn kazerne, vrij vanaf het begin van de shift. De terugrit tijdens de pauze wordt niet gemodelleerd: pauze (2 u) > maximale overuren (±1 u, één taak) + langste rit (1426 s). Een controle waarschuwt als dat niet klopt. Kandidaat gewijzigde vereiste op het mondeling: kortere pauzes → terugrit modelleren.
+
+**A2-12 (3c, vrij ↔ in dienst):** A1-toestand `(locatie, vrij vanaf)` + rooster. Kernfunctie: vroegste vertrek vanaf t = op max(t, vrij vanaf) van de huidige locatie als hij dan in dienst is, anders bij het begin van de volgende shift vanaf de kazerne. Ketens volgen automatisch. `time_until_available` blijft "vrij vanaf".
+
+**A2-13 (3d):** de planner mag rekenen op shifts die later beginnen (het rooster is publiek, geen toekomstige incidentinformatie); aankomst = begin shift + rit vanaf de kazerne. Zelfde redenering als A1-keuze 6.
+
+**Naar later:** wat een vrije responder tijdens zijn shift doet (blijven staan of terug naar de kazerne) → stuk 6/9 (haakje voor de leercomponent). Stuk 7: validatorfout "vertrek uit dienst", statistiek overuren.
+
+## 2026-12-10: Stuk 4, wat een team is en hoe het werkt (keuzes A2-14 t.e.m. A2-19)
+
+**A2-14 (4a):** een team = een minimale groep responders die samen alle gevraagde vaardigheden dekt (een responder die alles kan = team van 1). Minimaal is geen willekeur maar dominantie: de teamaankomst is het maximum over de leden, dus een extra lid maakt haar nooit vroeger en kost alleen capaciteit.
+
+**A2-15 (4b):** het werk begint pas als alle leden ter plaatse zijn, duurt `time_required`, en alle leden blijven tot het klaar is. Afgewezen: elk lid werkt vanaf zijn eigen aankomst (dan zijn de vaardigheden niet samen ter plaatse). Prijs: wachttijd ter plaatse, die we meten.
+
+**A2-16 (4c):** aankomst voor deadline en responstijd = de laatste aankomst (dan pas kan het incident opgelost worden). Beperking: de waarde van een eerste hulpverlener ter plaatse wordt niet geteld.
+
+**A2-17 (4d):** elk lid vertrekt zo snel mogelijk (zoals A1). Just-in-time (later vertrekken om tegelijk aan te komen) afgewezen: het lid is toch gereserveerd; zo snel mogelijk is realistischer en robuuster bij vertraging (Monte Carlo). Just-in-time = voorgestelde verbetering.
+
+**A2-18 (4e, herplannen):** een teamtaak ligt vast zodra het eerste lid vertrekt, inclusief de taken die de andere leden er nog vóór moeten doen. Uitbreiding van "vertrokken = vast". Afgewezen: herplannen met de ontbrekende vaardigheden als "rest" (koppelt vastgelegde en open toestand). Rest-herplanning = voorgestelde verbetering.
+
+**A2-19 (4f):** geen halve teams; zonder volledig team blijft een incident onbehandeld.
+
+**Naar stuk 5:** teams vrij kiezen of alleen als terugval (met metingen van T0), kandidaten snoeien, zoeken met gekoppelde ketens.
+
+## 2026-12-10: Stuk 5, allocatie (keuzes A2-20 t.e.m. A2-25)
+
+**Meting (scratch-script, A1-allocatie op dag seed 42, één responder moet alles kunnen, shifts genegeerd = te optimistisch):**
+
+| instelling | tijd/dag | limiet geraakt | op tijd | kritiek op tijd |
+|---|---|---|---|---|
+| zonder revise | 0,1 s | 0/418 | 70% | 19/63 |
+| revise, limiet 2000 | 4 s | 187/418 | 79% | 24/63 |
+| revise, limiet 20000 | 34 s | 153/418 | 81% | 30/63 |
+
+Met revise per event mediaan 5, max 23 incidenten. Ideale grens (iedereen vrij aan de kazerne): 54/63 kritieke incidenten bereikbaar op tijd → het verlies zit in positie en bezetting, niet in de stad. In die grens redden teams maar 1 extra incident; hun waarde moet in de simulatie blijken (als de responder die het alleen kan bezet is).
+
+**A2-20 (5a):** teams als terugval: alleen kandidaat als geen enkele responder het alleen op tijd haalt, zelfs in het beste geval (als eerste taak in zijn keten). Vergelijking T0 ↔ terugval op validatiedagen; vrije keuze ook meten als de rekentijd het toelaat. Afgewezen: vrije keuze (kortzichtig: bindt twee responders voor een kleine winst, zoekboom explodeert) en vrije keuze met "gebruikte responder-tijd" in het doel (benadering van de toekomst; dat is werk voor de leercomponent).
+
+**A2-21 (5b):** doel = A1-tuple + −overuren als laatste tiebreaker.
+
+**A2-22 (5c):** een teamtaak is een vast blok: altijd achteraan de ketens van alle leden; daarna mag er in die ketens alleen nog iets ná gezet worden. Aankomst meteen gekend, scores per keten blijven onafhankelijk, en impasses (R1 [T1,T2], R11 [T2,T1]) zijn onmogelijk. Afgewezen: volledige koppeling met detectie van impasses (incrementele score valt weg). Prijs: geen korte taak meer vóór een teamtaak. Volledige koppeling = voorgestelde verbetering.
+
+**A2-23 (5d, strakkere grens):** per event vooraf per incident nagaan of het in het beste geval (als eerste taak van een kandidaat) nog op tijd kan; alleen die incidenten krijgen een "op tijd"-bonus in de optimistische schatting. Geldig omdat een taak toevoegen aankomsten nooit vroeger maakt (driehoeksongelijkheid van UCS). Vergelijkbaar met een strakkere toelaatbare heuristiek bij A*. Niet perfect: twee incidenten die alleen door dezelfde responder gehaald kunnen worden, tellen allebei. Node-limiet wordt een gemeten afweging kwaliteit ↔ rekentijd; gretig = limiet 1 (eerste duik), zonder extra code.
+
+**A2-24 (5e):** revise blijft, met A2-18 voor teams.
+
+**A2-25 (5f):** variabelenvolgorde (prioriteit, deadline, minste opties) en waardevolgorde (vroegste aankomst) blijven; domeinen houden rekening met shifts via "vroegste vertrek" (A2-12).
+
+## 2026-12-10: Stuk 9, keuze van de leercomponent (keuze A2-26)
+
+**Metingen (20 trainingsdagen, scratch-script):** 56% van de incidenten van de komende 30 min valt in het drukste district (uniform: 17%). "Drukste district van het voorbije halfuur = drukste van het komende" klopt in 74% van de gevallen binnen een blok van 2 u, maar in 44% vlak voor een blokgrens. MSE per district: voorbije halfuur als voorspelling 13,1; gemiddelde van de dag tot nu 17,4; uniform 17,4.
+
+**Cursus (slides 08–11 nagekeken):** DL behandelt perceptron, kwadratische en cross-entropy loss, MLP, gradient descent, backprop (deltas), ReLU/sigmoid/softmax, grid search, overfitting (early stopping, regularisatie, dropout). RL behandelt Q-learning, approximate Q-learning met lineaire features, exploratie, model-based learning.
+
+**A2-26 (beslist door de student):**
+- **Beslissing:** waar een vrije responder wacht tot zijn volgende taak (herpositioneren). Nu blijft hij staan waar hij klaar was.
+- **Methode: DL.** Een MLP (één verborgen laag) voorspelt per district het aantal incidenten in de komende 30 min uit de vrijgegeven incidenten; een vaste regel die wij schrijven stuurt vrije responders op basis daarvan. Het netwerk beslist zelf niets.
+- **Waarom nuttig:** de vraag is sterk geconcentreerd en verschuift in de loop van de dag; kritieke incidenten zijn alleen haalbaar vanuit de buurt (19–30/63 op tijd, 54/63 haalbaar vanuit de kazernes); de verschuiving voorzien hangt af van de combinatie "waar nu druk" × "hoe laat" (zoals XOR in de slides: een perceptron zonder verborgen laag kan dat niet). Te tonen met een lineair model ↔ MLP.
+- **Waarom niet RL:** het juiste antwoord (hoeveel incidenten waar) staat al in de trainingsdagen, dus leren met voorbeelden is directer dan proberen; training los van de simulator (snel, reproduceerbaar); bij RL is de beloning moeilijk aan één verplaatsing toe te wijzen en kiezen veel responders tegelijk; DL is op twee niveaus te controleren (voorspelling en systeem).
+- **Eerlijk tegenargument:** RL optimaliseert rechtstreeks wat we willen (incidenten op tijd) en kan onverwachte strategieën vinden; bij DL zit de zwakke plek in onze eigen regel (goede voorspelling ≠ goede posities). De opdracht is ook milder voor RL qua resultaat.
+- **Evaluatieladder (stuk 13):** blijven staan → terug naar de kazerne → herpositioneren met "voorbije halfuur" → herpositioneren met het MLP. Zo scheiden we "helpt herpositioneren?" van "helpt leren?".
+- **Risico's:** de winst kan vooral van het herpositioneren komen en niet van het leren; de simulator moet responders onderweg naar een wachtplaats kunnen inzetten (stuk 6); rondrijden kost iets wat niet in het doel zit (gereden afstand meten); wegtrekken laat gaten (de regel moet naar dekking kijken).
+
+## 2026-12-10: Stuk 6, simulatielus en vrijgave (keuzes A2-27 t.e.m. A2-31)
+
+**A2-27 (6a, tijd):** elke seconde `release_until(t)`. Afgewezen: naar het volgende incident springen (toekomstige informatie, A2-1) en per minuut (tot 60 s vertraging, terwijl kritieke incidenten 240–600 s speling hebben). 43200 keer kijken kost bijna niets.
+
+**A2-28 (6b, herplannen):** alleen als er een incident binnenkomt. Shiftwissels en "responder klaar" zijn geen events: de planner rekent al op het rooster (A2-10, A2-13) en in de verwachte wereld verloopt alles zoals gepland. Uitzondering later: een ontdekte blokkade in Monte Carlo met gesloten lus (stuk 14). Incidenten zonder mogelijk team blijven in de planning en worden bij elk volgend event opnieuw geprobeerd.
+
+**A2-29 (6c, herpositioneren):** elke 5 minuten beslist de regel voor alle vrije responders in dienst (vrij = geen enkele taak gepland). Dezelfde momenten als de trainingsvoorbeelden van het MLP. Bestemming: per district één wachtknoop = de knoop met de kleinste gemiddelde reistijd naar de andere knopen van dat district (één keer berekend).
+- **Onderweg ingezet:** de huidige weg afrijden en vanaf de volgende knoop vertrekken. Zo is een responder onderweg gewoon `(volgende knoop, tijd waarop hij daar is)` = de bestaande `ResponderState`; de planner hoeft niets van herpositioneren te weten.
+- Afgewezen: eerst de rit afmaken (verkeerde kant op bij kritieke incidenten) en de exacte positie op de weg (de reistijdtabel kent alleen knopen; veel werk voor hoogstens een minuut).
+
+**A2-30 (6d, haakje + evaluatieladder):** "wat doet een vrije responder" is één verwisselbaar onderdeel dat alleen publieke informatie en vrijgegeven incidenten krijgt en "responder → bestemming" teruggeeft. Ons systeem = trede 4 (MLP). Treden 1–3 zijn geen alternatieven maar de meetlat: 1 blijven staan (de verplichte baseline: "the baseline for evaluating what RL or DL adds"), 2 kazerne, 3 dezelfde regel met de voorspelling "komend halfuur = voorbije halfuur", 4 dezelfde regel met het MLP. 1→2 = effect van ergens anders wachten, 2→3 = naar de drukte gaan, 3→4 = het MLP zelf. Treden 3 en 4 moeten exact dezelfde regel delen, anders vergelijk je regels in plaats van voorspellers. Beantwoordt "alternative explanations" uit de evaluatiecriteria. Als de winst vooral bij trede 3 zit, rapporteren we dat eerlijk.
+
+**A2-31 (6e, einde dag):** na 43200 geen nieuwe incidenten en geen herpositionering (niemand in dienst); doorsimuleren tot alle taken klaar zijn; een incident zonder team = onbehandeld = gemiste deadline.
+
+**Naar stuk 7:** verplaatsingen moeten in de uitvoer staan, anders keurt de validator routes af die bij een wachtknoop beginnen.
+
+## 2026-12-10: Stuk 7, uitvoer, validator en statistieken (keuzes A2-32 t.e.m. A2-36)
+
+**A2-32 (7a):** verplaatsingen naar wachtplaatsen komen in een apart bestand `moves.json` (responder, route, vertrektijd; een onderbroken verplaatsing stopt bij de knoop waar ze stopte). `plan.json` blijft exact het A1-formaat. Afgewezen: nep-incident in `plan.json` (breekt de betekenis) en P5 laten vallen (controle kwijt).
+
+**A2-33 (7b):** `plan.json` met teams = één regel per teamlid, zelfde formaat.
+
+**A2-34 (7c, validator):** blijft zelfstandig naspelen zonder de planner. R3 = dezelfde responder twee keer op een incident; R4 = het team dekt niet alle vaardigheden (half team verboden); nieuw: team niet minimaal = waarschuwing (geldig volgens de opdracht, verdacht volgens onze keuze); nieuw: vertrek uit dienst = fout (ook voor verplaatsingen); P5 houdt rekening met verplaatsingen en "elke shift begint aan de kazerne"; W1 op de laatste aankomst; W4 telt het begin van een shift als reden; C1 "...terwijl een team het kan". Teams naspelen in volgorde van vertrektijd over alle responders heen: de partner vertrekt vóór de teamaankomst, en het volgende vertrek van een lid komt na die aankomst, dus de partner is altijd al nagespeeld (geldt dankzij de vaste blokken van A2-22).
+
+**A2-35 (7d, statistieken per dag):** de vier verplichte regels (responstijd = laatste aankomst − melding) + per prioriteit, aantal teamincidenten, wachttijd ter plaatse, overuren, gereden afstand en aantal verplaatsingen.
+
+**A2-36 (7e, over dagen):** per dag en per trede één regel in een CSV met dezelfde cijfers; de vergelijking zelf is stuk 13.
+
+## 2026-12-10: Stuk 8, tests (keuze A2-37)
+
+**A2-37 (8a–8d):**
+- **Wat:** per aanpassing aparte tests. Vrijgave: replay == officiële generator, elk incident één keer, niet-vooruitkijken-test. Shifts: rooster laden (overlap, onbekende responder, geen bestand), vroegste vertrek in alle gevallen incl. de grens (`shift_end` exclusief), overuren mogen, vertrek erna niet, nieuwe shift aan de kazerne. Teams: minimale teams (ook 3 vaardigheden), aankomst = laatste, allen bezet tot klaar, alleen terugval, vast blok, vast na eerste vertrek. Allocatie: strakkere grens verandert het optimum niet. Herpositioneren: onderweg → (volgende knoop, tijd), treden 1–2, gedeelde regel met nep-voorspeller. Validator: elke nieuwe code met een opzettelijk fout plan. Statistieken: met de hand nagerekend.
+- **Hoe (drie soorten, zoals A1):** handvoorbeelden op minigrafen (`toy_world`); brute force ↔ branch-and-bound op kleine events (bewijs dat grens en teamblokken niets goeds wegsnoeien); integratie op gegenereerde dagen met de validator als onafhankelijke rechter (0 fouten) + determinisme (lichtere dagen voor snelheid).
+- **Mutatietests** opnieuw voor de nieuwe kern (vroegste vertrek, teams, validator), resultaat in logboek en verslag. Les uit A1: groene tests van dezelfde LLM bewijzen weinig.
+- **Wanneer:** een teststap na elke bouwstap. Tests nooit met het MLP (treden 1/2 of nep-voorspeller). A1-tests blijven; tests die door A2-1 en A2-8 moeten veranderen, passen we bewust aan met reden.
+
+## 2026-12-10: Stuk 10, data voor het MLP (keuzes A2-38 t.e.m. A2-41)
+
+**Vondst:** de districten staan niet in de publieke stadsbestanden (knoop = id, naam, x, y, type). De generator verdeelt de stad zelf in 3×2 vakken van 5000 eenheden (precies 25 knopen per vak). Meting (scratch-script, k-medoids op de reistijdtabel van dag 0): gemiddelde reistijd naar de wachtknoop van de eigen zone 140 s met eigen zones (k = 6) tegen 172 s met het generatorraster (met de beste wachtknoop per vak); onze zones vallen voor 67% samen met de vakken.
+
+**A2-38 (10a, zones):** eigen zones = k-medoids (k = 6) op de reistijdtabel van de publieke graaf; het middelpunt van een zone is de wachtknoop (vervangt "1-mediaan per district" uit A2-29). Volledig publiek, en een zone betekent "snelst bereikbaar vanaf die wachtknoop". Afgewezen: het raster uit de generatorcode overnemen (verdedigbaar, maar kopieert structuur van de generator). Prijs: drukte per zone wat vager, te meten.
+
+**A2-39 (10b, doel):** aantal incidenten per zone in (t, t+1800], 6 uitvoeren. Alle prioriteiten samen (±63 kritieke per dag is te weinig per zone en halfuur); variant hoog+kritiek eventueel op validatie. Niet per vaardigheid (54 uitvoeren, bijna allemaal 0/1); typekeuze in de regel (stuk 12).
+
+**A2-40 (10c, invoer, 31 getallen):** per zone het aantal vrijgegeven incidenten in de vensters 0–10, 10–30 en 30–60 min terug (18; stijgen/dalen zichtbaar), uur van de dag als one-hot (12; elk uur een eigen gewicht, geen opgelegde volgorde), totaal tot nu ÷ verstreken tijd (1). Normalisatie met gemiddelde/std van de trainingsdagen, mee opgeslagen. Niet: seeds, scenario-id, toekomst, generatorraster, toestand van de responders. Omdat de incidentenstroom niet reageert op ons beleid, komt de trainingsdata rechtstreeks uit `incidents.csv`, zonder simulator. Eventueel exacte tijd (0–1) erbij, te proberen op validatie.
+
+**A2-41 (10d, voorbeelden en lekken):** elke 5 min een voorbeeld (t = 0 … 42900, 144 per dag; zelfde momenten als het herpositioneren). Invoer: tijdstip ≤ t (= `release_until(t)`); doel: tijdstip in (t, t+1800]. Eén en dezelfde invoerfunctie bij training en simulatie + test "afgekapte dag geeft dezelfde invoer". Hele dagen samen: 96 training, 24 validatie (keuzes, early stopping), 8 evaluatie (seed 73, bevroren). Leercurve 24/48/96 dagen; meer dagen genereren als de validatiefout nog daalt. Voor stuk 13: de tabel "gemiddelde per zone per uur" is een sterke tegenstander en komt in de vergelijking van voorspellers (naast voorbije halfuur, lineair, MLP).
+
+## 2026-12-10: Stuk 11, model en training (keuze A2-42)
+
+**Vaststelling:** het project heeft geen afhankelijkheden; numpy, PyTorch en scikit-learn zijn niet geïnstalleerd. Meting (scratch-script): een MLP in pure Python haalt ±1 s per epoch (13 800 voorbeelden, 32 verborgen neuronen).
+
+**A2-42 (beslist door de student: bibliotheek, voor snelheid van ontwikkeling):**
+- **scikit-learn** `MLPRegressor`: één verborgen laag, ReLU, lineaire uitvoer, kwadratisch verlies, solver `sgd` (gradient descent per minibatch van 64, zoals in de slides; Adam zit niet in de cursus), L2 via `alpha`, vaste `random_state`. Negatieve voorspellingen worden 0 bij gebruik. Poisson-verlies → voorgestelde verbetering.
+- **Eigen early stopping op hele validatiedagen** (epoch per epoch, beste gewichten bijhouden). De ingebouwde `early_stopping` niet gebruiken: die neemt willekeurig 10% van de voorbeelden apart, waardoor voorbeelden van dezelfde dag aan beide kanten zitten (in strijd met A2-41).
+- **Normalisatie:** `StandardScaler`, gefit op de trainingsdagen.
+- **Grid search op validatiefout:** verborgen neuronen 8/16/32/64 × learning rate 0,003/0,01/0,03 × L2 0/klein. Risico: kiezen op voorspellingsfout ≠ beste posities; controle in stuk 13.
+- **Lineair model:** `LinearRegression` op dezelfde invoer (kleinste kwadraten, zelfde verliesfunctie); toetst of de verborgen laag iets toevoegt.
+- **Controles:** leercurven (trainings- en validatiefout per epoch), 5 seeds van de gekozen instelling met spreiding, leercurve over het aantal dagen (A2-41). Gradiëntcontrole en overfit-test vallen weg (de bibliotheek is getest).
+- **Opslaan:** model + scaler met joblib, versies vastgezet in `pyproject.toml`, en een JSON met zones, wachtknopen, instellingen, seed en validatiefout. Eén trainingscommando; de simulatie laadt alleen (bevroren).
+- **Aandachtspunt verdediging:** de bibliotheek neemt het rekenwerk over, niet het begrijpen. We moeten forward pass, verlies, gradient descent, backprop (idee), ReLU en early stopping kunnen uitleggen.
+
+## 2026-12-10: Stuk 12, integratie: de gedeelde regel (keuze A2-43)
+
+**Feiten:** 3 diensten van elk 10 responders (ambulance, brandweer, politie); 17–25 tegelijk in dienst, dus per dienst vaak maar 3–5 vrij voor 6 zones.
+
+**A2-43 (12a–12f):** de regel die van 6 voorspelde getallen verplaatsingen maakt; treden 3 en 4 delen hem exact.
+- **Wie:** elke 5 min de responders in dienst zonder geplande taak; wie pas na het einde van zijn shift bij de wachtknoop zou zijn, blijft staan.
+- **Per dienst apart verdelen** (anders kan alle politie naar een zone die brandweer nodig heeft); elke dienst dezelfde voorspelling (aanname: vergelijkbare mix van vaardigheden per zone). Verfijning te meten op validatie: vaste tabel uit trainingsdagen "aandeel van de incidenten in zone z per dienst".
+- **Hoeveel per zone: D'Hondt.** De volgende responder gaat naar de zone met de hoogste voorspelling ÷ (al toegekend + 1). Volgt de drukte en spreidt vanzelf (voorbeeld A=8, B=3, C=1, 3 ambulances → A, A, B); gelijke voorspelling → gelijke spreiding.
+- **Wie waarheen:** telkens het paar (responder, plaats in zone) met de kortste reistijd naar de wachtknoop; wie al in een zone staat die hem nodig heeft, heeft reistijd 0 en blijft staan (weinig rondrijden, stabiel).
+- **Bewust niet:** geen verschil binnen een dienst (zeldzame vaardigheden zoals Life support kunnen slecht verspreid raken → beperking/verbetering); planner verandert niet. Risico heen-en-weer pendelen: meten via afstand en aantal verplaatsingen, zo nodig een drempel. Bewust bijna geen instellingen (minder ruimte om het resultaat bij te sturen).
+- **Tests:** nep-voorspelling → D'Hondt-verdeling klopt, per dienst apart, wie goed staat blijft, wie bijna uit dienst gaat vertrekt niet.
+
+## 2026-12-10: Stuk 13, evaluatieprotocol (keuze A2-44)
+
+**A2-44 (13a–13f):**
+- **Twee niveaus.** Voorspelling: MSE op de evaluatiedagen voor gelijke verdeling, voorbije halfuur, tabel per uur, lineair, MLP. Systeem: de ladder in de simulatie. Een betere voorspelling zonder systeemwinst is ook een resultaat.
+- **Ladder:** 1 blijven staan (baseline = aangepast A1-model), 2 kazerne, 3 regel + voorbije halfuur, 3b regel + tabel per uur, 4 regel + MLP (ons systeem), 5 regel + echte toekomst (**orakel**, alleen meetlat: wat een perfecte voorspelling met deze regel oplevert). 4 ≈ 5 → het MLP haalt bijna alles; 4 ≪ 5 → betere voorspelling loont; 5 ≈ 3 → de beperking zit in regel of capaciteit, niet in het leren.
+- **Hoofdcijfer vooraf vastgelegd** (tegen cherry-picking): kritieke incidenten op tijd per dag, daarna hoog enz. (zelfde volgorde als het A1-doel). Bijcijfers: gemiddelde responstijd, onbehandeld, gereden afstand, overuren, aantal verplaatsingen.
+- **Gepaard:** alle treden op exact dezelfde dagen; per dag het verschil; gemiddeld verschil met 95%-betrouwbaarheidsinterval + op hoeveel dagen 4 beter was dan 3. 0 in het interval → geen verschil aangetoond, eerlijk gemeld.
+- **Aantal evaluatiedagen:** schommeling van het verschil per dag meten op validatie, daaruit het aantal kiezen (bv. 30 i.p.v. 8) en vastleggen vóór de evaluatie.
+- **Bevriezing:** training = MLP + normalisatie; validatie = alle keuzes (MLP-instellingen, T0 ↔ terugval A2-20, node-limiet, verfijning regel A2-43, aantal evaluatiedagen); evaluatie = één keer, alles bevroren. Aanpassingen erna worden gemeld.
+
+## 2026-12-11: Stuk 14, Monte Carlo (keuze A2-45)
+
+**Uitgangspunt:** in A1 werd een vast plan blind uitgevoerd in 1000 getrokken werelden (open lus); les: "op tijd" in de verwachte wereld is zelfreferentieel (S1: 71% voorspeld → 50% in Monte Carlo). In A2 plant het systeem doorlopend opnieuw, dus een open lus test iets wat ons systeem nooit doet (blind doorrijden) en is te somber.
+
+**A2-45 (14a–14f):**
+- **Eén simulator met een verwisselbare werkelijkheid:** wat de planner gelooft (wereldmodel, verwachte tijden) staat los van waarin de responders echt rijden. Hoofdevaluatie (stuk 13): werkelijkheid = verwachte wereld, met validator en `plan.json`. Monte Carlo: werkelijkheid = getrokken wereld, **gesloten lus** (de planner reageert op wat er echt gebeurt). De open lus uit A1 blijft voor de A1-scenario's, niet opnieuw gebouwd voor A2.
+- **Wat de planner weet in de gesloten lus:** vrijgegeven incidenten; echte positie van een responder als hij een knoop bereikt of klaar is (gps); ontdekte blokkades, gedeeld met iedereen, waarna opnieuw gepland wordt (uitzondering A2-28). Niet: echte reistijden van nog niet gereden wegen. Teams: werk begint als het laatste lid er echt is; kan een lid niet meer geraken, dan mislukt het incident en is de rest vrij.
+- **Trekken** zoals A1 (per weg status + verkeer, statisch per dag). **Common random numbers:** seed hangt alleen af van (dag, k), dus elke trede krijgt exact dezelfde werelden.
+- **Cijfers:** hoofdcijfer uit A2-44, gepaard per (dag, wereld). Werelden van dezelfde dag zijn niet onafhankelijk: eerst per dag middelen, dan het interval over de dagen.
+- **Omvang:** eerst de rekentijd per dag meten, dan kiezen (bv. 10 evaluatiedagen × 20 werelden × treden 1, 3, 4, 5). Hoofdvraag: overleeft de winst van trede 4 een onzekere wereld?
+- **2×2-test (A2-8)** op trede 4: plan {stationair, beginverdeling} × werkelijkheid {stationair, beginverdeling} voor wegen zonder verkeersobservaties.
+- **Grens:** Monte Carlo bewijst niet dat de kansen in de bestanden kloppen; het meet robuustheid als het model klopt en de gevolgen als het niet klopt.
+
+## 2026-12-11: Stuk 15, verslag en reproduceerbaarheid (uitgesteld)
+
+Op vraag van de student uitgesteld. Voorstel om later te bespreken: pagina's verdelen volgens de punten (veranderingen ±1, MLP ±1¼, evaluatie ±1, verbeteringen + veranderde eis ±¾); elke bewering gelabeld als gebouwd/gemeten/hypothese/voorgesteld; de studenten schrijven bevindingen en reflectie zelf (opdracht §7.2), de LLM levert cijfers/tabellen en controleert; README met vier commando's en seeds (genereren, trainen, ladder, Monte Carlo), model + resultaten in de repository, versies vastgezet; LLM-pagina zoals in A1.
+
+## 2026-12-11: Stuk 16, voorbereiding op de veranderde eis (keuze A2-46)
+
+**A2-46 (16a–16d):**
+- **Kaart van het systeem:** per onderdeel invoer, uitvoer en aanname; bij een verandering de pijlen volgen (wat raakt het eerst, wat stroomt mee).
+- **Vast antwoordschema** (uit de opdracht): wat blijft geldig, welke extra data, welke onderdelen/beperkingen veranderen, gevolg voor de rest, hoe valideren.
+- **Oefenlijst:** transport naar het ziekenhuis, verkeer dat verandert over de dag, 2 eenheden van dezelfde vaardigheid, geen overuren/pauzes, veranderde vraag (festival, +50%), wegen die sluiten tijdens de dag, gedeeltelijke teams, straf voor gemiste deadlines. Uitgewerkt voorbeeld (ziekenhuis) besproken.
+- **Echte proef:** het bevroren MLP (schaal 1,0) testen op dagen met `--demand-scale 1.3`, zodat we bij "wat als de vraag verandert?" met gemeten cijfers antwoorden.
+
+**Brainstorm afgerond** (behalve het verslag, stuk 15). Volgende: bouwen in kleine stappen, te beginnen met de gegevens.
+
+---
+
+# Assignment 2: bouwen
+
+## 2026-12-11: Bouwstap 1: stad, vaardigheden en shifts (`emergency/data/`)
+
+**Prompt:** "Akkoord, begin bouwen"
+
+**Wat (A2-1, A2-3, A2-4):**
+- **`models.py`:**
+  - nieuw `City`: alles wat publiek is en elke dag gelijk blijft (graaf, responders, wegrapporten, kansen, verkeer, HMM, shifts, waarschuwingen);
+  - `Scenario` = naam + `City` + de incidenten van die dag + alle waarschuwingen. Eigenschappen (`scenario.graph`, `scenario.responders`, …) laten de A1-code ongewijzigd werken;
+  - `Incident.skills`: de verzameling vaardigheden, gesplitst op `;`. Het veld `required_capability` blijft de tekst uit het bestand;
+  - `Shifts` = gesorteerde intervallen [start, einde) per responder; `ALWAYS_ON_DUTY` = ((0, ∞),).
+- **`loaders.py`:**
+  - `load_shifts`: geen bestand → iedereen altijd in dienst (A1-scenario's); onbekende responder, einde ≤ start of overlappende shifts → `DataError`; aansluitende shifts ([a, b) en [b, c)) mogen; responder zonder shift → nooit in dienst + waarschuwing;
+  - `load_city(map)` laadt alleen de publieke bestanden; `load_scenario(map)` = `load_city` + `incidents.csv`;
+  - een incident zonder vaardigheden na het splitsen (bv. `";"`) → `DataError`. Waarschuwing per vaardigheid die geen enkele responder heeft.
+
+**Bewust aangepaste A1-tests (A2-37):** twee tests vervingen `scenario.responders` met `dataclasses.replace`. De responders zitten nu in `City`, dus die tests vervangen nu `scenario.city` (`test_montecarlo.py`, `test_allocation.py`). De betekenis van de tests verandert niet.
+
+**Controle:** alle 223 A1-tests slagen. Een gegenereerde A2-dag laadt zonder waarschuwingen: 420 incidenten, 30 responders, 70 shifts, 181 incidenten met meer dan één vaardigheid. R1 heeft bv. de shifts [0, 14400) en [21600, 36000).
+
+**Nog niet:** de A1-planner gebruikt nog `required_capability` als één vaardigheid, dus incidenten met meerdere vaardigheden worden nog niet afgehandeld (komt bij teams/allocatie). Nieuwe tests voor deze stap = bouwstap 2.
+
+## 2026-12-11: Bouwstap 2: tests voor stad, vaardigheden en shifts (`tests/test_data_a2.py`)
+
+**Prompt:** "maak de tests voor die stap en dan zal ik committen"
+
+**Wat:** 19 tests op een kopie van het A1-Scenario1 (4 responders), met een `shifts.csv` die elke test zelf schrijft. Zo is elk geval klein en met de hand na te rekenen.
+- **City/Scenario (A2-1):** `Scenario` = `City` + incidenten; de A1-namen (`scenario.graph`, …) wijzen naar de stad; `load_city` werkt zonder `incidents.csv` (de publieke informatie staat los van de dag); incidenten vervangen laat de stad ongemoeid.
+- **Vaardigheden (A2-3):** één vaardigheid = verzameling van één; meerdere worden gesplitst en opgekuist; alleen `;` → fout; vaardigheden die alleen samen (als team) aanwezig zijn → geen waarschuwing; één waarschuwing per vaardigheid die niemand heeft.
+- **Shifts (A2-4):** geen bestand → altijd in dienst; gesorteerd per responder; aansluitende shifts mogen; overlap, einde ≤ start, negatieve start, onbekende responder en ontbrekende kolom → fout; responder zonder shift → nooit in dienst + waarschuwing, die ook in het scenario terechtkomt.
+
+**Fout in mijn eerste versie van de tests:** `s.city == load_city(...)` faalde, omdat `Graph` geen gelijkheid kent (twee keer laden = twee verschillende objecten). De test vergelijkt nu de knopen en wegen, en de rest van de velden apart.
+
+**Mutatiecontrole (scratch-script, A2-37):** 10 bewust ingebouwde fouten, bv. `<=` in plaats van `<` bij de overlap (aansluitende shifts geweigerd), shifts niet sorteren, vaardigheden niet opkuisen, de oude controle op één vaardigheidstekst. **10/10 opgemerkt.**
+
+**Resultaat:** 242 tests slagen (223 A1 + 19 nieuw).

@@ -267,8 +267,9 @@ def test_revise_puts_a_new_incident_before_a_waiting_task():
     world = toy_world(WORLD_ONE_RESPONDER)
     c1 = incident("C1", "C", CRIT, deadline=40, time_required=5)
     h = incident("H", "B", HIGH, deadline=15, timestamp=5.0, time_required=5)
-    s = dataclasses.replace(load_scenario(SCENARIOS / "Scenario1"),
-                            responders=(responder("R", "A", available_from=10.0),), incidents=(c1, h))
+    s1 = load_scenario(SCENARIOS / "Scenario1")
+    city = dataclasses.replace(s1.city, responders=(responder("R", "A", available_from=10.0),))
+    s = dataclasses.replace(s1, city=city, incidents=(c1, h))
     order = {revise: [(a.incident_id, a.arrival) for a in simulate(s, world, revise=revise).assignments]
              for revise in (False, True)}
     assert order[False] == [("C1", 20), ("H", 35)]

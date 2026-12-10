@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from enum import Enum
+from functools import cached_property
 
 # A directed road is identified by its (from, to) node ids.
 Edge = tuple[str, str]
@@ -142,9 +143,14 @@ class Incident:
     location: str
     priority: Priority
     deadline: float  # absolute time by which a responder must have ARRIVED
-    required_capability: str
+    required_capability: str  # as in the file: one skill, or several separated by ';'
     timestamp: float  # time at which the incident becomes known
     time_required: float  # how long the responder is busy after arrival
+
+    @cached_property
+    def skills(self) -> frozenset[str]:
+        """Every skill that must be on scene before the work can start (A2-3)."""
+        return frozenset(s.strip() for s in self.required_capability.split(";") if s.strip())
 
 
 @dataclass(frozen=True)
@@ -180,15 +186,69 @@ class HMMParams:
     emission: dict[TrafficLevel, dict[TrafficLevel, float]]  # P(E_t | X_t)
 
 
+# On-duty intervals [start, end) of one responder, sorted and not overlapping.
+Shifts = tuple[tuple[float, float], ...]
+
+# Without a shifts.csv (the Assignment 1 scenarios) every responder is always on duty.
+ALWAYS_ON_DUTY: Shifts = ((0.0, math.inf),)
+
+
 @dataclass(frozen=True)
-class Scenario:
-    name: str
+class City:
+    """Everything that is public and the same on every generated day (A2-1).
+
+    The planner only ever sees a City plus the incidents released so far; the
+    full incident list of a day lives in `Scenario`.
+    """
+
     graph: Graph
     responders: tuple[Responder, ...]
-    incidents: tuple[Incident, ...]  # sorted by timestamp, then id
     road_evidence: dict[Edge, RoadEvidence]  # only roads that have reports
     road_cpts: RoadCPTs
     traffic_observations: dict[Edge, tuple[TrafficLevel, ...]]  # ordered by observation_nr
     hmm: HMMParams
-    # Non-fatal oddities found while loading (e.g. an impossible deadline).
+    shifts: dict[str, Shifts]  # per responder id; () = never on duty
     warnings: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Scenario:
+    """One day: the city and all of that day's incidents (A2-1).
+
+    Only evaluation code (validator, statistics, Monte Carlo) may look at all
+    incidents at once. The properties keep the Assignment 1 code working.
+    """
+
+    name: str
+    city: City
+    incidents: tuple[Incident, ...]  # sorted by timestamp, then id
+    # Non-fatal oddities found while loading (city and incidents together).
+    warnings: tuple[str, ...] = ()
+
+    @property
+    def graph(self) -> Graph:
+        return self.city.graph
+
+    @property
+    def responders(self) -> tuple[Responder, ...]:
+        return self.city.responders
+
+    @property
+    def road_evidence(self) -> dict[Edge, RoadEvidence]:
+        return self.city.road_evidence
+
+    @property
+    def road_cpts(self) -> RoadCPTs:
+        return self.city.road_cpts
+
+    @property
+    def traffic_observations(self) -> dict[Edge, tuple[TrafficLevel, ...]]:
+        return self.city.traffic_observations
+
+    @property
+    def hmm(self) -> HMMParams:
+        return self.city.hmm
+
+    @property
+    def shifts(self) -> dict[str, Shifts]:
+        return self.city.shifts

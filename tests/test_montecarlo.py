@@ -38,7 +38,7 @@ def city(s1, tasks, deadline=1000.0, time_required=0.0):
     """Scenario with responder R at A and one incident per (incident id, location) in `tasks`."""
     incidents = tuple(Incident(iid, loc, Priority.HIGH, deadline, "X", 0.0, time_required) for iid, loc in tasks)
     responders = (Responder("R", ResponderType.AMBULANCE, "A", frozenset({"X"}), 0.0),)
-    return dataclasses.replace(s1, incidents=incidents, responders=responders)
+    return dataclasses.replace(s1, city=dataclasses.replace(s1.city, responders=responders), incidents=incidents)
 
 
 def task(incident_id, path, departure=0.0):

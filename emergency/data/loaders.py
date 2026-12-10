@@ -18,6 +18,8 @@ from pathlib import Path
 from typing import Any, Iterator, TypeVar
 
 from .models import (
+    ALWAYS_ON_DUTY,
+    City,
     Edge,
     Graph,
     HMMParams,
@@ -33,6 +35,7 @@ from .models import (
     RoadReport,
     RoadStatus,
     Scenario,
+    Shifts,
     TrafficLevel,
     Weather,
 )
@@ -253,11 +256,47 @@ def load_incidents(path: Path, graph: Graph, warnings: list[str]) -> tuple[Incid
             timestamp=_parse_float(row["timestamp"], where, "timestamp", 0.0),
             time_required=_parse_float(row["time_required"], where, "time_required", 0.0),
         )
+        if not incident.skills:
+            raise DataError(f"{where}: incident {iid} has no required capability")
         if incident.deadline < incident.timestamp:
             warnings.append(f"{where}: {iid} has deadline {incident.deadline} before its "
                             f"timestamp {incident.timestamp}; it can never be met")
         incidents[iid] = incident
     return tuple(sorted(incidents.values(), key=lambda inc: (inc.timestamp, inc.id)))
+
+
+def load_shifts(path: Path | None, responders: tuple[Responder, ...],
+                warnings: list[str]) -> dict[str, Shifts]:
+    """On-duty intervals [start, end) per responder (A2-4).
+
+    No file (the Assignment 1 scenarios): everyone is always on duty. A
+    responder without any row is never on duty, which is legal but suspicious.
+    """
+    if path is None:
+        return {r.id: ALWAYS_ON_DUTY for r in responders}
+    known = {r.id for r in responders}
+    rows: dict[str, list[tuple[float, float, str]]] = defaultdict(list)
+    for where, row in _read_csv(path, ["responder_id", "shift_start", "shift_end"]):
+        rid = row["responder_id"]
+        if rid not in known:
+            raise DataError(f"{where}: unknown responder {rid!r}")
+        start = _parse_float(row["shift_start"], where, "shift_start", 0.0)
+        end = _parse_float(row["shift_end"], where, "shift_end", 0.0)
+        if end <= start:
+            raise DataError(f"{where}: shift_end={end} must be after shift_start={start}")
+        rows[rid].append((start, end, where))
+    shifts: dict[str, Shifts] = {}
+    for r in responders:
+        own = sorted(rows[r.id])
+        for (_, previous_end, _), (start, _, where) in zip(own, own[1:]):
+            # [a, b) and [b, c) touch but do not overlap.
+            if start < previous_end:
+                raise DataError(f"{where}: shift of {r.id} starts at {start}, before its "
+                                f"previous shift ends at {previous_end}")
+        if not own:
+            warnings.append(f"{path.name}: {r.id} has no shift; it is never on duty")
+        shifts[r.id] = tuple((start, end) for start, end, _ in own)
+    return shifts
 
 
 def load_road_reports(path: Path, graph: Graph, warnings: list[str]) -> dict[Edge, RoadEvidence]:
@@ -341,42 +380,56 @@ def load_hmm(path: Path) -> HMMParams:
 # Whole scenario
 # --------------------------------------------------------------------------- #
 
-def load_scenario(folder: str | Path) -> Scenario:
-    """Load and validate every input file of one scenario folder."""
+def _existing_folder(folder: str | Path) -> Path:
     folder = Path(folder)
     if not folder.is_dir():
         raise DataError(f"scenario folder {folder} does not exist")
+    return folder
 
-    def file(name: str) -> Path:
-        path = folder / name
-        if not path.is_file():
-            raise DataError(f"{folder}: missing input file {name}")
-        return path
 
+def _input_file(folder: Path, name: str) -> Path:
+    path = folder / name
+    if not path.is_file():
+        raise DataError(f"{folder}: missing input file {name}")
+    return path
+
+
+def load_city(folder: str | Path) -> City:
+    """Load the public, day-independent files of a scenario folder (A2-1).
+
+    shifts.csv is optional: the Assignment 1 scenarios have none.
+    """
+    folder = _existing_folder(folder)
     warnings: list[str] = []
-    graph = load_graph(file("city_graph.json"))
-    responders = load_responders(file("responders.csv"), graph, warnings)
-    incidents = load_incidents(file("incidents.csv"), graph, warnings)
-
-    all_capabilities = set().union(*(r.capabilities for r in responders))
-    for incident in incidents:
-        if incident.required_capability not in all_capabilities:
-            warnings.append(f"{incident.id}: no responder has capability "
-                            f"{incident.required_capability!r}; it cannot be handled")
-
-    road_evidence = load_road_reports(file("road_reports.csv"), graph, warnings)
-    road_cpts = load_road_cpts(file("road_probabilities.json"))
-    traffic_observations = load_traffic_observations(file("observed_traffic.csv"), graph, warnings)
-    hmm = load_hmm(file("traffic_probabilities.json"))
-
-    return Scenario(
-        name=folder.name,
+    graph = load_graph(_input_file(folder, "city_graph.json"))
+    responders = load_responders(_input_file(folder, "responders.csv"), graph, warnings)
+    shifts_path = folder / "shifts.csv"
+    shifts = load_shifts(shifts_path if shifts_path.is_file() else None, responders, warnings)
+    return City(
         graph=graph,
         responders=responders,
-        incidents=incidents,
-        road_evidence=road_evidence,
-        road_cpts=road_cpts,
-        traffic_observations=traffic_observations,
-        hmm=hmm,
+        road_evidence=load_road_reports(_input_file(folder, "road_reports.csv"), graph, warnings),
+        road_cpts=load_road_cpts(_input_file(folder, "road_probabilities.json")),
+        traffic_observations=load_traffic_observations(
+            _input_file(folder, "observed_traffic.csv"), graph, warnings),
+        hmm=load_hmm(_input_file(folder, "traffic_probabilities.json")),
+        shifts=shifts,
         warnings=tuple(warnings),  # built last, after every loader had its say
     )
+
+
+def load_scenario(folder: str | Path) -> Scenario:
+    """Load and validate every input file of one scenario folder: city + incidents."""
+    folder = _existing_folder(folder)
+    city = load_city(folder)
+    warnings = list(city.warnings)
+    incidents = load_incidents(_input_file(folder, "incidents.csv"), city.graph, warnings)
+
+    all_capabilities = set().union(*(r.capabilities for r in city.responders))
+    for incident in incidents:
+        # Together the responders must hold every skill (one team may combine them).
+        for skill in sorted(incident.skills - all_capabilities):
+            warnings.append(f"{incident.id}: no responder has capability {skill!r}; "
+                            f"it cannot be handled")
+
+    return Scenario(name=folder.name, city=city, incidents=incidents, warnings=tuple(warnings))
