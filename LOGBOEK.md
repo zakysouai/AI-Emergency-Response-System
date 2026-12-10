@@ -1293,3 +1293,29 @@ Op vraag van de student uitgesteld. Voorstel om later te bespreken: pagina's ver
 **Mutatiecontrole (scratch-script, A2-37):** 10 bewust ingebouwde fouten, bv. `<=` in plaats van `<` bij de overlap (aansluitende shifts geweigerd), shifts niet sorteren, vaardigheden niet opkuisen, de oude controle op één vaardigheidstekst. **10/10 opgemerkt.**
 
 **Resultaat:** 242 tests slagen (223 A1 + 19 nieuw).
+
+## 2026-12-11: Bouwstap 3: incidenten vrijgeven (`emergency/data/releases.py`, `generator/`)
+
+**Prompt:** "ik heb gepushed, go next"
+
+**Wat (A2-1, A2-2):**
+- **`generator/`:** het officiële pakket uit `Assignment_2.zip`, ongewijzigd (`README.md`, `incident_generator.py`, `demand_process.py`, `city/`; zonder `__MACOSX`, `.DS_Store` en de pdf). Nagekeken met `diff -r`: identiek aan de zip. Onze code importeert het nooit; alleen de tests en later de scripts.
+- **`.gitignore`:** `data/` voor gegenereerde dagen (niet in `Scenarios/`, daar staan de A1-scenario's).
+- **`loaders.py`:** `parse_incident(rij, graaf, plaats, waarschuwingen)` leest één incident, zowel een CSV-rij (tekst) als een dict van de generator (getallen). `load_incidents` gebruikt die nu; de dubbele-id-controle blijft daar.
+- **`releases.py`** (83 regels):
+  - `Replay(incidenten)`: geeft elk incident één keer vrij bij de eerste oproep op of na zijn tijdstip, gesorteerd op (tijdstip, id);
+  - `FromGenerator(generator, graaf)`: zet de dicts van een `IncidentGenerator` (of iets met dezelfde `release_until`) om naar `Incident` en controleert wat binnenkomt: twee keer hetzelfde incident, een tijdstip in de toekomst of een onbekende knoop → `DataError`;
+  - beide weigeren tijden die niet eindig, negatief of dalend zijn, net als de generator (`_Clock`).
+
+**Tests (`tests/test_releases.py`, 16 tests):**
+- **Replay = generator:** voor 3 dagen (training 0 en 1, validatie 0) en 3 stapgroottes (1 s, 60 s, 7 s) geven onze replay van `incidents.csv` en de officiële generator bij elke oproep exact dezelfde incidenten. Binnen één oproep kan de volgorde verschillen bij gelijke tijdstippen; de test vergelijkt daarom als verzameling.
+- **Stad:** `load_city(generator/city)` = de stad van een gegenereerde dag (30 responders, 70 shifts, geen waarschuwingen).
+- **Regels:** precies op het tijdstip vrij; dezelfde tijd opnieuw geeft niets; negatief, NaN, ∞ en teruggaan in de tijd → fout.
+- **Niet vooruitkijken (bron):** een dag die na T is afgekapt, geeft tot T exact dezelfde vrijgaven als de volledige dag. De echte niet-vooruitkijken-test (taken vóór T veranderen niet) volgt bij de simulator.
+- **FromGenerator** met een nep-generator: omzetting naar `Incident`, dubbel, toekomst, onbekende knoop, en tijdscontrole ook als de generator zelf niets controleert.
+
+**Zelf weggehaald:** een test "replay verandert het scenario niet" was zinloos (de incidenten zitten in een onveranderlijke tuple, dus die test kan niet falen).
+
+**Mutatiecontrole (scratch-script):** 8 ingebouwde fouten (bv. `<` in plaats van `<=` bij het tijdstip, dubbele vrijgave toelaten, de klok niet laten vooruitgaan) → **8/8 opgemerkt**.
+
+**Resultaat:** 258 tests slagen.

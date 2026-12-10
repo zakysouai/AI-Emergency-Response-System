@@ -15,7 +15,7 @@ import math
 from collections import defaultdict
 from enum import Enum
 from pathlib import Path
-from typing import Any, Iterator, TypeVar
+from typing import Any, Iterator, Mapping, TypeVar
 
 from .models import (
     ALWAYS_ON_DUTY,
@@ -233,35 +233,41 @@ def load_responders(path: Path, graph: Graph, warnings: list[str]) -> tuple[Resp
     return tuple(responders.values())
 
 
-def load_incidents(path: Path, graph: Graph, warnings: list[str]) -> tuple[Incident, ...]:
-    columns = ["incident_id", "location", "priority", "deadline",
-               "required_capability", "timestamp", "time_required"]
-    incidents: dict[str, Incident] = {}
-    for where, row in _read_csv(path, columns):
-        iid = row["incident_id"]
-        if not iid:
-            raise DataError(f"{where}: empty incident_id")
-        if iid in incidents:
-            raise DataError(f"{where}: duplicate incident id {iid!r}")
-        _require_node(graph, row["location"], where)
-        if not row["required_capability"]:
-            raise DataError(f"{where}: incident {iid} has no required capability")
+INCIDENT_COLUMNS = ["incident_id", "location", "priority", "deadline",
+                    "required_capability", "timestamp", "time_required"]
 
-        incident = Incident(
-            id=iid,
-            location=row["location"],
-            priority=_parse_enum(Priority, row["priority"], where),
-            deadline=_parse_float(row["deadline"], where, "deadline", 0.0),
-            required_capability=row["required_capability"],
-            timestamp=_parse_float(row["timestamp"], where, "timestamp", 0.0),
-            time_required=_parse_float(row["time_required"], where, "time_required", 0.0),
-        )
-        if not incident.skills:
-            raise DataError(f"{where}: incident {iid} has no required capability")
-        if incident.deadline < incident.timestamp:
-            warnings.append(f"{where}: {iid} has deadline {incident.deadline} before its "
-                            f"timestamp {incident.timestamp}; it can never be met")
-        incidents[iid] = incident
+
+def parse_incident(row: Mapping[str, Any], graph: Graph, where: str, warnings: list[str]) -> Incident:
+    """One incident row: a CSV row (all strings) or a dict from the generator (A2-2)."""
+    iid = str(row["incident_id"]).strip()
+    if not iid:
+        raise DataError(f"{where}: empty incident_id")
+    location = str(row["location"]).strip()
+    _require_node(graph, location, where)
+    incident = Incident(
+        id=iid,
+        location=location,
+        priority=_parse_enum(Priority, str(row["priority"]).strip(), where),
+        deadline=_parse_float(row["deadline"], where, "deadline", 0.0),
+        required_capability=str(row["required_capability"]).strip(),
+        timestamp=_parse_float(row["timestamp"], where, "timestamp", 0.0),
+        time_required=_parse_float(row["time_required"], where, "time_required", 0.0),
+    )
+    if not incident.skills:
+        raise DataError(f"{where}: incident {iid} has no required capability")
+    if incident.deadline < incident.timestamp:
+        warnings.append(f"{where}: {iid} has deadline {incident.deadline} before its "
+                        f"timestamp {incident.timestamp}; it can never be met")
+    return incident
+
+
+def load_incidents(path: Path, graph: Graph, warnings: list[str]) -> tuple[Incident, ...]:
+    incidents: dict[str, Incident] = {}
+    for where, row in _read_csv(path, INCIDENT_COLUMNS):
+        incident = parse_incident(row, graph, where, warnings)
+        if incident.id in incidents:
+            raise DataError(f"{where}: duplicate incident id {incident.id!r}")
+        incidents[incident.id] = incident
     return tuple(sorted(incidents.values(), key=lambda inc: (inc.timestamp, inc.id)))
 
 

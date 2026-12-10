@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Generated incident days (regenerate with the commands in README.md)
+data/
