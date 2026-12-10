@@ -1319,3 +1319,28 @@ Op vraag van de student uitgesteld. Voorstel om later te bespreken: pagina's ver
 **Mutatiecontrole (scratch-script):** 8 ingebouwde fouten (bv. `<` in plaats van `<=` bij het tijdstip, dubbele vrijgave toelaten, de klok niet laten vooruitgaan) → **8/8 opgemerkt**.
 
 **Resultaat:** 258 tests slagen.
+
+## 2026-12-11: Bouwstap 4: dienstregels (`emergency/allocation/duty.py`)
+
+**Prompt:** "ik heb gepushed, go next"
+
+**Wat (A2-10 t.e.m. A2-13), ±55 regels:**
+- `on_duty(shifts, t)`: t ligt in een shift [start, einde); het einde hoort er niet meer bij.
+- `earliest_departure(shifts, kazerne, locatie, vrij_vanaf, nu)` → `(tijd, plaats)` of `None`:
+  - in dienst: vertrekken op max(vrij, nu) vanaf de huidige plaats;
+  - vrij terwijl uit dienst (ook als hij precies op het einde vrij komt, of na overuren): bij het begin van de volgende shift, vanaf de kazerne (A2-11);
+  - vrij tijdens de shift maar de oproep komt pas na de shift: hij ging tussendoor naar huis, dus vanaf de kazerne;
+  - een taak die tot in de volgende shift liep: hij staat nog ter plaatse en is weer in dienst;
+  - latere shifts tellen mee (A2-13); geen shift meer → `None`;
+  - zonder `shifts.csv` (altijd in dienst) is dit exact de A1-regel max(vrij, nu).
+- `overtime(shifts, vertrek, einde)`: hoe lang een taak voorbij het einde van de dienst loopt waarin ze vertrok; een vertrek uit dienst → fout.
+
+**Fout gevonden tijdens het testen (code én test):** bij aansluitende shifts ([0, 100) en [100, 200)) stuurde de code een responder die tot het einde van de eerste shift wachtte, toch naar de kazerne, en mijn test verwachtte dat ook, terwijl het commentaar "geen pauze" zei. Zonder pauze is er geen reden om naar huis te gaan: nu gaat hij alleen naar de kazerne als er echt een pauze is. Hetzelfde voor overuren: werken na 100 is geen overuur als de volgende shift om 100 begint. In het echte rooster zijn de pauzes altijd 2 u, dus dit verandert niets aan de resultaten, maar het is wel correct.
+
+**Tests (`tests/test_duty.py`, 29 gevallen):** rooster [0, 100) en [300, 400), kazerne S, plaats L, alles met de hand nagerekend: alle gevallen hierboven, vóór de eerste shift, nooit in dienst, altijd in dienst (= A1), aansluitende shifts, overuren (0, precies op het einde, 30 s, tweede shift) en een vertrek uit dienst.
+
+**Mutatiecontrole (scratch-script):** 10 ingebouwde fouten (bv. het einde van een shift inclusief, niet terug naar de kazerne na een pauze, vertrekken vóór de oproep, latere shifts negeren, negatieve overuren) → **10/10 opgemerkt**.
+
+**Nog niet:** de planner gebruikt dit nog niet; dat gebeurt bij de allocatie (A2-25: domeinen via vroegste vertrek). De waarschuwing uit A2-11 (een taak loopt tot in de volgende shift) komt in de simulator.
+
+**Resultaat:** 287 tests slagen.
