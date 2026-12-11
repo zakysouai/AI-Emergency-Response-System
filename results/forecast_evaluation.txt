@@ -1,0 +1,9 @@
+Forecast MSE per zone and half hour, 60 evaluation days (seed 73), frozen models
+  uniform (training mean per zone)   8.897
+  persistence (last 30 min)          9.941
+  hour table                         8.577
+  linear (models/linear)             6.107
+  MLP (models/forecaster)            5.423
+  linear (models/linear) minus MLP, per day: +0.685 [+0.567, +0.802], MLP better on 55/60 days
+  hour table minus MLP, per day: +3.154 [+2.900, +3.409], MLP better on 60/60 days
+  persistence (last 30 min) minus MLP, per day: +4.518 [+4.265, +4.772], MLP better on 60/60 days

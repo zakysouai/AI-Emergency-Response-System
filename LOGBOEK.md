@@ -1728,3 +1728,38 @@ Gepaard op trede 4: 2000 vs 300 kritiek **+1,38 [+0,62; +2,13]** (18/4 dagen), h
 **Eerlijk vermeld:** de curve was bij 2000 nog niet afgevlakt; een hogere limiet (bv. 5000) is niet gemeten. Afweging: rekentijd (2000 = ±50 min voor de evaluatie, 5000 naar schatting ±2 u) tegen een mogelijk kleine extra winst. Mogelijke vraag bij de verdediging ("waarom stopten jullie bij 2000?"): antwoord = rekentijd, en de conclusie over het leerdeel (MLP tegen blijven staan) was bij elke gemeten limiet positief.
 
 **Gevolg:** de validatieladder van bouwstap 15 (alle treden) is gedraaid met limiet 300. De vergelijking van de treden op validatie met limiet 2000 bestaat alleen voor treden 1 en 4 (`results/node_limit_2000_validation.csv`).
+
+## 2026-12-11: Finale evaluatie op 60 evaluatiedagen (A2-44, A2-48, A2-49)
+
+**Prompt:** "Ja, start na commit" (daarna: "is het oke als ik mijn pc lock. tis tijd om te gaan slapen")
+
+**Hoe:** één keer gedraaid, alles bevroren, op commit `01ddb94` (gestart 2026-12-11 02:45, 48 min): `.venv/bin/python ladder.py --split evaluation --days 60` (seed 73, dagen 0–59; revise aan, node-limiet 2000; het MLP uit `models/`). Uitvoer: `results/ladder_evaluation.{csv,txt}`. Daarna de voorspelfout op dezelfde dagen met de bevroren modellen: `results/forecast_evaluation.txt`. Niets is na het zien van deze cijfers aangepast.
+
+**Systeem (gemiddeld per dag, 58,1 kritieke incidenten per dag; 0 van 360 plannen ongeldig):**
+| trede | kritiek op tijd | hoog | gemiddeld | laag | onbehandeld | responstijd (s) | verplaatsingen | rijuren | overuren |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 blijven staan | 13,95 | 61,13 | 124,90 | 58,92 | 7,30 | 1718 | 0 | 0 | 9,6 |
+| 2 kazerne | 13,80 | 62,33 | 124,57 | 59,42 | 7,38 | 1717 | 91 | 9,0 | 9,6 |
+| 3 laatste 30 min | 14,00 | 63,78 | 126,27 | 59,47 | 6,63 | 1664 | 264 | 27,6 | 9,6 |
+| 3b uurtabel | 14,80 | 64,08 | 125,95 | 59,68 | 6,98 | 1661 | 179 | 18,9 | 9,6 |
+| **4 MLP** | **15,50** | **65,42** | **126,83** | 59,32 | **6,15** | **1637** | 260 | 27,1 | 9,5 |
+| 5 orakel | 16,22 | 66,28 | 127,23 | 60,28 | 6,25 | 1606 | 260 | 27,7 | 9,4 |
+
+**Gepaard, hoofdcijfer kritiek op tijd per dag (95%-interval; dagen beter/slechter):**
+- **4 vs 1: +1,55 [+0,70; +2,40]**, 37/16 · **4 vs 2: +1,70 [+0,88; +2,52]**, 40/13 · **4 vs 3: +1,50 [+0,74; +2,26]**, 36/14
+- 4 vs 3b: +0,70 [−0,07; +1,47], 28/19 (niet aangetoond) · 5 vs 4: +0,72 [−0,05; +1,48], 33/20 (niet aangetoond) · 3 vs 1: +0,05 [−0,83; +0,93], 25/28
+
+**Bijcijfers, 4 vs 1:** hoog +4,28 [+2,60; +5,97]; gemiddeld +1,93 [+0,69; +3,18]; laag +0,40 [−0,33; +1,13]; responstijd **−81 s [−106; −57]** (sneller op 47 van 60 dagen); onbehandeld −1,15 [−1,69; −0,61]. **4 vs 3:** hoog +1,63 [+0,58; +2,69]; responstijd −27 s [−48; −6]; onbehandeld −0,48 [−0,91; −0,06].
+
+**Voorspelling (MSE per zone en halfuur, 60 evaluatiedagen, bevroren modellen):** uniform 8,90 · laatste 30 min 9,94 · uurtabel 8,58 · lineair 6,11 · **MLP 5,42**. Per dag: lineair − MLP +0,69 [+0,57; +0,80] (MLP beter op 55/60 dagen); uurtabel − MLP +3,15 (60/60); laatste 30 min − MLP +4,52 (60/60).
+
+**Conclusies (vooraf vastgelegd hoofdcijfer, één evaluatie):**
+1. **Ons systeem (trede 4) doet het aantoonbaar beter dan de baseline** (blijven staan = aangepast A1-model): +1,55 kritieke incidenten op tijd per dag, het interval bevat 0 niet. Ook beter dan terug naar de kazerne en dan "laatste 30 min". Op hoog, gemiddeld, responstijd en onbehandeld ook duidelijk beter.
+2. **Het geleerde deel draagt bij:** zelfde regel, alleen de voorspelling verschilt. 4 vs 3 (+1,50, aangetoond) toont dat een betere voorspelling dan "laatste 30 min" betere posities geeft. Tegen de uurtabel (3b) is het verschil (+0,70) niet aangetoond: een groot deel van de winst komt al van "weten wanneer en waar het gemiddeld druk is".
+3. **Het MLP haalt ±2/3 van wat een perfecte voorspelling haalt:** (15,50 − 13,95) / (16,22 − 13,95) = 68%. Het resterende verschil met het orakel (+0,72) is niet aangetoond.
+4. **Capaciteit is de grootste beperking:** zelfs met een perfecte voorspelling is maar 16,2 van de 58,1 kritieke incidenten (28%) op tijd. Herpositioneren verschuift ±1,5 per dag; meer winst moet uit capaciteit, teams of de planner komen.
+5. **De voorspelfout van het MLP op evaluatie (5,42) ligt dicht bij de eerlijke validatieschatting (5,48 ± 0,13), niet bij de optimistische 5,30** van seed 0: de waarschuwing voor "winner's curse" in bouwstap 14 klopte.
+6. "Terug naar de kazerne" (2) en "laatste 30 min" (3) zijn niet beter dan blijven staan: herpositioneren helpt alleen met een goede voorspelling.
+7. Prijs: trede 4 rijdt ±27 uur per dag extra (260 verplaatsingen); de overuren veranderen niet.
+
+**Validatie tegenover evaluatie:** op validatie (limiet 300 voor alle treden) was 4 vs 1 +1,46 [−0,08; +3,00]; op evaluatie met 60 dagen en limiet 2000 +1,55 [+0,70; +2,40]. Zelfde grootte, kleiner interval door meer dagen: de keuze van 60 dagen (A2-48) maakte het verschil aantoonbaar.
