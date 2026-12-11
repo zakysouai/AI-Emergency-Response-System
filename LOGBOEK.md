@@ -1485,3 +1485,22 @@ Eén dag, dus nog geen conclusie; wel een eerste teken dat waar een vrije respon
 **Nog niet:** `moves.json` en de validator die verplaatsingen kent (A2-32, A2-34): met trede 2 keurt de huidige validator routes af die bij een wachtplaats beginnen. Dat is de volgende stap.
 
 **Resultaat:** 1345 tests slagen.
+
+## 2026-12-11: Bouwstap 10: `moves.json` en de validator kent verplaatsingen (`plan_json.py`, `validator.py`)
+
+**Prompt:** "go next"
+
+**Wat (A2-32, A2-34):**
+- **`moves.json`** (`move_entries`, `write_moves`): per verplaatsing `responder_id`, `path`, `time` (vertrek). Een afgebroken verplaatsing eindigt op de knoop waar ze stopte. Apart van `plan.json`, zodat dat bestand exact het formaat van de opgave houdt.
+- **Validator:** `validate_plan(plan, scenario, wereld, moves=())` en `validate_plan_text(..., moves_text=None)`. Taken en verplaatsingen worden per responder samen nagespeeld in volgorde van vertrek. Voor een verplaatsing gelden P1–P3, P5 (start waar hij is; na een pauze aan de kazerne), T3 (niet vertrekken voor de vorige taak klaar is), D1 (niet uit dienst vertrekken) en W3 (snelste route). De volgende taak start waar de verplaatsing eindigde, en mag pas vertrekken als ze aangekomen is (T3). Nieuwe codes: **M1** (geen lijst / verkeerde vorm, minstens 2 knopen), **M2** (onbekende responder), **M3** (komt niet aan vóór het einde van de dienst, A2-43; aansluitende shifts tellen als één dienst). De planner en de validator gebruiken dezelfde grens: aankomen precies op het einde van de dienst is te laat (de dienst is `[start, einde)`).
+- De validator gebruikt nog altijd geen code van de planner: het naspelen van de verplaatsingen is apart geschreven.
+
+**Meting op de gegenereerde dag, trede 2 (kazerne):** zonder revise 82 verplaatsingen (14 afgebroken), met revise (limiet 300) 82 (19 afgebroken). **Met `moves.json`: geldig** (alleen W1 te laat en W2 niemand kan het). **Zonder `moves.json`: ongeldig** (62 resp. 64 × P5): de validator ziet echt het verschil.
+
+**Tests (`tests/test_validator_moves.py`, 21, speelgoedwereld met de hand nagerekend):** het gesimuleerde plan met zijn verplaatsingen is geldig (en zonder `moves.json`: P5 + W4); start op de verkeerde plek; vertrek voor de taak klaar is; een taak die vertrekt voor de verplaatsing aangekomen is (T3, 340 tegen 350); de volgende taak start waar de verplaatsing eindigde; dienstgrenzen (op tijd, precies op het einde, aansluitende shifts, uit dienst + pauze → kazerne); na een pauze start de verplaatsing aan de kazerne; routes (onbekende knoop, geen weg, trager dan de snelste); misvormde verplaatsingen; als tekst (ongeldige JSON).
+
+**Fouten:** (1) mijn eigen fout in de validator, gevonden bij het nalezen vóór de tests: na een verplaatsing werd T3 voor de volgende taak niet meer gecontroleerd (de "eerste taak"-uitzondering sloeg ook toe). Opgelost, en een mutant vangt het nu. (2) Testverwachting: zonder `moves.json` geeft de validator naast P5 ook terecht W4. (3) Mutatiecontrole: de test met aansluitende shifts gaf met en zonder samenvoegen dezelfde uitkomst; een geval toegevoegd waar het verschil maakt.
+
+**Mutatiecontrole (scratch-script):** 11 ingebouwde fouten, na de extra test **11/11 opgemerkt**.
+
+**Resultaat:** 1366 tests slagen.

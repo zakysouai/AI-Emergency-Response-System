@@ -20,6 +20,9 @@ planner. It reports every problem it finds, each with a code:
     T3 leaves before its previous task is finished
     T4 two tasks with the same start time, the first of which takes time
     D1 leaves while off duty (A2-10; finishing in overtime is allowed)
+    M1 moves.json: not a list, or an entry that is not {responder_id, path
+       (at least 2 nodes), time}           M2 move of an unknown responder
+    M3 move does not arrive before the responder's duty ends (A2-43)
     C1 incident left out although a responder with every skill could still have
        done it after its last task, while on duty, on a usable route
   warnings (plan is valid but suspicious)
@@ -27,6 +30,10 @@ planner. It reports every problem it finds, each with a code:
     W3 route slower than the fastest one
     W4 waits for no reason: leaves neither when it becomes free, nor when
        new incidents appear, nor when a shift starts
+
+Moves of idle responders (moves.json, A2-32) are replayed in the same timeline
+as the tasks: P1-P3, P5, T3, D1 and W3 apply to them as well, and the next
+task or move starts where the move ended.
 
 Times are compared with a tolerance of 1e-6 s. The roster is read directly from
 the scenario: the duty rules are checked here without the planner's code.
@@ -45,6 +52,7 @@ from emergency.search import uniform_cost_search
 from emergency.world import WorldModel
 
 KEYS = {"responder_id", "incident_id", "path", "time"}
+MOVE_KEYS = {"responder_id", "path", "time"}
 EPS = 1e-6
 
 
@@ -67,19 +75,24 @@ class ValidationReport:
         return {issue.code for issue in self.errors + self.warnings}
 
 
-def validate_plan_text(text: str, scenario: Scenario, world: WorldModel) -> ValidationReport:
+def validate_plan_text(text: str, scenario: Scenario, world: WorldModel,
+                       moves_text: str | None = None) -> ValidationReport:
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
         return ValidationReport((Issue("S1", f"not valid JSON: {exc}"),), ())
-    return validate_plan(data, scenario, world)
+    try:
+        moves = [] if moves_text is None else json.loads(moves_text)
+    except json.JSONDecodeError as exc:
+        return ValidationReport((Issue("M1", f"moves.json is not valid JSON: {exc}"),), ())
+    return validate_plan(data, scenario, world, moves)
 
 
-def _well_typed(entry: dict) -> bool:
+def _well_typed(entry: dict, min_path: int = 1) -> bool:
     time, path = entry["time"], entry["path"]
     return (isinstance(entry["responder_id"], str) and entry["responder_id"] != ""
-            and isinstance(entry["incident_id"], str) and entry["incident_id"] != ""
-            and isinstance(path, list) and len(path) > 0 and all(isinstance(n, str) for n in path)
+            and isinstance(entry.get("incident_id", "-"), str) and entry.get("incident_id", "-") != ""
+            and isinstance(path, list) and len(path) >= min_path and all(isinstance(n, str) for n in path)
             and isinstance(time, (int, float)) and not isinstance(time, bool)
             and math.isfinite(time) and time >= 0)
 
@@ -104,12 +117,12 @@ def _break_between(shifts: Shifts, a: float, b: float) -> bool:
     return not any(start <= a and b < end for start, end in _duty_blocks(shifts))
 
 
-def _route_time(path: list[str], incident: Incident, location: str, world: WorldModel,
+def _route_time(path: list[str], incident: Incident | None, location: str, world: WorldModel,
                 where: str, error: Callable, warn: Callable) -> float | None:
-    """Checks P1-P5 and W3; returns the expected travel time, or None if it cannot be driven."""
+    """Checks P1-P5 (P4 only for a task) and W3; returns the expected travel time, or None."""
     if path[0] != location:
         error("P5", f"{where}: path starts at {path[0]}, but the responder is at {location}")
-    if path[-1] != incident.location:
+    if incident is not None and path[-1] != incident.location:
         error("P4", f"{where}: path ends at {path[-1]}, but the incident is at {incident.location}")
     unknown = [n for n in path if n not in world.graph.nodes]
     if unknown:
@@ -130,7 +143,24 @@ def _route_time(path: list[str], incident: Incident, location: str, world: World
     return travel
 
 
-def validate_plan(data: object, scenario: Scenario, world: WorldModel) -> ValidationReport:
+def _move_entries(moves: object, responders: dict, error: Callable) -> list[tuple[int, dict]]:
+    """The moves that passed the structure and reference checks (M1, M2)."""
+    if not isinstance(moves, list):
+        error("M1", "moves.json must contain a JSON list")
+        return []
+    kept = []
+    for index, move in enumerate(moves):
+        if not isinstance(move, dict) or set(move) != MOVE_KEYS or not _well_typed(move, min_path=2):
+            error("M1", f"move {index}: must be {{responder_id, path (at least 2 nodes), time}}, got {move}")
+        elif move["responder_id"] not in responders:
+            error("M2", f"move {index}: unknown responder {move['responder_id']!r}")
+        else:
+            kept.append((index, move))
+    return kept
+
+
+def validate_plan(data: object, scenario: Scenario, world: WorldModel,
+                  moves: object = ()) -> ValidationReport:
     errors: list[Issue] = []
     warnings: list[Issue] = []
 
@@ -170,11 +200,31 @@ def validate_plan(data: object, scenario: Scenario, world: WorldModel) -> Valida
     # When each responder is free after its last task (None: unknown, its route was broken).
     last_free: dict[str, float | None] = {r.id: r.available_from for r in scenario.responders}
     for index, entry in entries:
-        by_responder[entry["responder_id"]].append((entry["time"], index, entry))
-    for rid, tasks in by_responder.items():
+        by_responder[entry["responder_id"]].append((entry["time"], 0, index, entry))
+    for index, move in _move_entries(list(moves) if isinstance(moves, tuple) else moves, responders, error):
+        by_responder[move["responder_id"]].append((move["time"], 1, index, move))
+    for rid, items in by_responder.items():
         r, shifts = responders[rid], scenario.shifts[rid]
         free, location, previous_start = r.available_from, r.start_location, None
-        for time, index, entry in sorted(tasks, key=lambda t: t[:2]):
+        for time, is_move, index, entry in sorted(items, key=lambda t: t[:3]):
+            if is_move:
+                where = f"move {index} ({rid})"
+                if not _on_duty(shifts, time):
+                    error("D1", f"{where}: leaves at {time:g}, but {rid} is off duty then")
+                if free is not None and _break_between(shifts, free, time):
+                    location = r.start_location
+                if free is not None and time < free - EPS:
+                    error("T3", f"{where}: leaves at {time:g}, but {rid} is busy until {free:g}")
+                travel = _route_time(entry["path"], None, location, world, where, error, warn)
+                if travel is not None:
+                    free = time + travel
+                    duty_end = next((end for start, end in _duty_blocks(shifts) if start <= time < end), None)
+                    if duty_end is not None and free > duty_end - EPS:
+                        error("M3", f"{where}: arrives at {free:.1f}, not before its duty ends at {duty_end:g}")
+                else:
+                    free = None
+                location, previous_start = entry["path"][-1], -math.inf  # T3 applies to what follows
+                continue
             inc = incidents[entry["incident_id"]]
             where = f"entry {index} ({rid} -> {inc.id})"
             missing = sorted(inc.skills - r.capabilities)
