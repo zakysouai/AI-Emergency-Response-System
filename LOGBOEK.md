@@ -1763,3 +1763,50 @@ Gepaard op trede 4: 2000 vs 300 kritiek **+1,38 [+0,62; +2,13]** (18/4 dagen), h
 7. Prijs: trede 4 rijdt ±27 uur per dag extra (260 verplaatsingen); de overuren veranderen niet.
 
 **Validatie tegenover evaluatie:** op validatie (limiet 300 voor alle treden) was 4 vs 1 +1,46 [−0,08; +3,00]; op evaluatie met 60 dagen en limiet 2000 +1,55 [+0,70; +2,40]. Zelfde grootte, kleiner interval door meer dagen: de keuze van 60 dagen (A2-48) maakte het verschil aantoonbaar.
+
+## 2026-12-11: Bouwstap 16, `run.py` voor één dag van Assignment 2 (A2-30, A2-35, A2-36)
+
+**Prompt:** "ik heb gepushed, go next"
+
+**Waarom nu:** de opdracht zegt dat de bestaande uitvoerformaten en indienprocedure blijven gelden. `run.py` kon nog alleen een A1-scenario plannen. Een lezer die ons systeem op één gegenereerde dag wil draaien, moest dus de ladder gebruiken. Dit gaat vóór de Monte Carlo (A2-45): zonder dit is ons systeem niet met het gewone commando te draaien.
+
+**Wat:**
+- **Herkenning:** een map met `shifts.csv` (elke map van de generator) is een A2-dag; de A1-scenario's (zonder `shifts.csv`) draaien exact zoals vroeger (bestaande tests ongewijzigd). Afgewezen: een aparte vlag `--a2`. Die kan je vergeten, en dan zou een A2-dag in één keer als A1 gepland worden, met alle toekomstige incidenten gekend: een lek.
+- **A2-dag:** `run_day` met vrijgave (`Replay`), revise aan, node-limiet 2000 (A2-49), en standaard het bevroren MLP met de zone-regel (trede 4 = ons systeem). `--policy stay|station|last30|hours|mlp` kiest trede 1, 2, 3, 3b of 4. Het orakel (trede 5) wordt niet aangeboden: het is een meetlat en geen systeem. Schrijft `plan.json`, `moves.json` en `statistics.txt`; plan en verplaatsingen worden samen teruggelezen en gevalideerd.
+- **`statistics.txt`:** het A1-blok (zelfde definities) plus de dagcijfers van de ladder: onbehandeld, verplaatsingen en rijuren, overuren, en het aantal events waar de node-limiet bereikt werd. Die honderden waarschuwingen ("node limit reached") worden nu één getal.
+- **`--samples`** (Monte Carlo van een vast plan, A1) wordt voor een A2-dag geweigerd (exitcode 2): het plan reageert op wat er tijdens de dag gebeurt, dus een vast plan in een andere wereld naspelen klopt niet (A2-45).
+
+**Controle:** validatiedag 0 met `run.py` geeft exact de rij van trede 4 in `results/node_limit_2000_validation.csv`:
+
+| | Waarde |
+|---|---|
+| Kritiek op tijd | 19/45 |
+| Hoog | 63 |
+| Gemiddeld | 134 |
+| Laag | 56 |
+| Onbehandeld | 1 |
+| Responstijd | 1219,0 s |
+| Verplaatsingen | 277 (28,48 h) |
+| Overuren | 11,19 h |
+
+Plan geldig; ±7 s per dag.
+
+**Tests (`tests/test_run_a2.py`, 14):** de dag is validatiedag 0, afgekapt tot de eerste 40 incidenten (een echte stad, echte shifts en echte vrijgave, maar kort).
+- Herkenning aan `shifts.csv`.
+- Standaard = MLP: plan + verplaatsingen geldig, instellingen in de tekst.
+- De bestanden zijn exact die van een rechtstreekse `run_day` met dezelfde instellingen.
+- Elke `--policy` geeft het juiste beleid en de juiste voorspelling. De uurtabel is vervangen door een stand-in, anders worden 96 trainingsdagen gegenereerd.
+- `--no-revise` komt echt bij de planner.
+- Het aantal keren dat de node-limiet bereikt werd, is juist en die regels worden niet meer afgedrukt.
+- `--samples` en een ontbrekend model geven exitcode 2.
+- Een A1-map schrijft geen `moves.json`.
+- `--node-limit 0` is een gebruiksfout.
+
+**Eigen fouten (in de tests):**
+- Een verkeerde attribuutnaam (`forecast` in plaats van `_forecast`).
+- Een stand-in die niet aanroepbaar was.
+- Mijn mutatiescript liet bij een fout in het script zelf één mutant (stay ↔ station) in `run.py` staan. Ik heb `run.py` meteen uit de reservekopie teruggezet en vergeleken (`cmp`); het script herstelt nu altijd (`finally`).
+
+**Mutatiecontrole (scratch, 9 fouten in `run.py`):** 8/9 meteen opgemerkt. "revise genegeerd" ontsnapte: de test keek alleen naar de tekst "revise = False". Nu controleert hij wat de planner krijgt → 9/9. Alle tests: **1440 geslaagd**.
+
+**README:** de sectie "One day with `run.py`" (commando, argumenten, waarom `--samples` alleen voor A1 is) vervangt de zin "still to come".

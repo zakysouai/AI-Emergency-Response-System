@@ -48,7 +48,7 @@ the statistics. Without an argument it runs `Scenario1`.
 | `--out DIR` | folder for the output files (default: current folder) |
 | `--no-revise` | never re-plan tasks that have not departed yet |
 | `--tau TAU` | a road counts as blocked when P(Blocked) > TAU (default 0.5) |
-| `--samples N` | Monte Carlo: execute the plan in N sampled true worlds (default 1000, 0 = off) |
+| `--samples N` | Monte Carlo: execute the plan in N sampled true worlds (default 1000, 0 = off; Assignment 1 scenarios only) |
 | `--seed S` | seed of the Monte Carlo sampling (default 0) |
 
 Exit code: `0` valid plan, `1` the written plan failed validation, `2` unusable
@@ -137,13 +137,36 @@ The development log `LOGBOEK.md` (Dutch) records every choice (A2-1, A2-2, ...).
   interval. `--split evaluation --days 60` is the final, frozen evaluation (60 days,
   fixed beforehand): run it once, after every choice has been made on
   validation days.
-- `run.py` still runs a single scenario as in Assignment 1; the command line for
-  Assignment 2 (policies, `moves.json`, statistics per day) is still to come.
+- **One day with `run.py`**: a folder with `shifts.csv` (every folder the
+  generator writes) is run as an Assignment 2 day; the Assignment 1 scenarios
+  (no `shifts.csv`) run as before.
+
+  ```bash
+  .venv/bin/python run.py data/evaluation/Scenario1 --out out
+  ```
+
+  The day is simulated with releases (an incident is only known from its
+  timestamp on), with node limit 2000 and the frozen MLP choosing where idle
+  responders wait: our system, step 4 of the ladder, and the same numbers as the
+  ladder gives for that day (tested). It writes `plan.json`, `moves.json` and
+  `statistics.txt` (the usual statistics plus unhandled incidents, moves,
+  overtime and how often the node limit was reached). About 10 seconds per day.
+
+  | Argument (Assignment 2 day) | Meaning |
+  |---|---|
+  | `--policy P` | where idle responders wait: `stay` (step 1), `station` (2), `last30` (3), `hours` (3b, generates 96 training days first), `mlp` (4, default) |
+  | `--node-limit L` | search nodes per event (default 2000, A2-49) |
+  | `--model PATH` | the forecaster (default `models/forecaster`) |
+  | `--no-revise`, `--tau` | as for Assignment 1 |
+
+  `--samples` (the Monte Carlo of a fixed plan) is for Assignment 1 scenarios
+  only: in Assignment 2 the plan reacts to what happens during the day, so a
+  fixed plan cannot be replayed in a sampled world.
 
 ## Project structure
 
 ```
-run.py                  entry point
+run.py                  entry point: one scenario or one generated day
 evaluate.py             Monte Carlo sensitivity analysis
 train.py                trains the forecaster (Assignment 2)
 ladder.py               evaluation ladder: steps 1-5 on whole days, paired (Assignment 2)
