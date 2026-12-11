@@ -178,7 +178,7 @@ emergency/allocation/   CSP per event, duty rules, moves, event loop over releas
 emergency/positioning/  where idle responders wait: zones, D'Hondt rule, forecasts
 emergency/learning/     the forecaster: inputs/targets per 5 min, days, MLP training
 emergency/plan/         plan.json, moves.json, validator, statistics.txt
-emergency/evaluation/   Monte Carlo evaluation of a plan
+emergency/evaluation/   Monte Carlo: a fixed plan (A1), closed loop in a sampled true world (A2), ladder numbers
 tests/                  pytest test suite
 generator/              Assignment 2 package (city, shifts, incident generator), unchanged
 Scenarios/              the three given Assignment 1 scenarios

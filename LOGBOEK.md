@@ -1810,3 +1810,76 @@ Plan geldig; ±7 s per dag.
 **Mutatiecontrole (scratch, 9 fouten in `run.py`):** 8/9 meteen opgemerkt. "revise genegeerd" ontsnapte: de test keek alleen naar de tekst "revise = False". Nu controleert hij wat de planner krijgt → 9/9. Alle tests: **1440 geslaagd**.
 
 **README:** de sectie "One day with `run.py`" (commando, argumenten, waarom `--samples` alleen voor A1 is) vervangt de zin "still to come".
+
+## 2026-12-11: Bouwstap 17, Monte Carlo deel 1: de gesloten lus met een echte wereld (A2-45)
+
+**Prompt:** "Monte Carlo (A2-45)" (keuze tussen Monte Carlo en eerst het verslag)
+
+**Plan voor de Monte Carlo (A2-45), in drie bouwstappen:**
+- 17: de gesloten lus;
+- 18: het script over dagen × werelden × treden, met gepaarde cijfers;
+- 19: de 2×2-test.
+
+**Wat (A2-45):**
+- **`emergency/evaluation/truth.py`:**
+  - `Truth` = één getrokken wereld (dezelfde trekking als A1, `sample_worlds`) plus de blokkades die al ontdekt zijn. Die gelden voor iedereen.
+  - Bij elke ontdekking wordt de reistijdtabel van de planner opnieuw gebouwd zonder die wegen (150 zoekopdrachten, ±0,02 s).
+  - `Unit` = één responder die echt rijdt: weg per weg in de getrokken tijd. Aan het begin van een geblokkeerde weg ontdekt hij de blokkade en neemt hij de snelste omweg die de planner gelooft.
+  - Kan hij er niet meer geraken, dan gaat het incident terug naar de planner.
+  - Vertrekken volgt de diensregels: op max(gepland vertrek, echt vrij), alleen in dienst, en een nieuwe shift start aan de kazerne (A2-10, A2-11).
+- **Wat de planner weet** (`Unit.belief`, "gps aan de knopen"):
+  - Echte positie en tijd telkens als een responder een knoop bereikt of klaar is.
+  - Voor een rit onderweg: het plan, verschoven met de vertraging aan de laatste knoop.
+  - Na een omweg: de laatste knoop + de reistijd volgens zijn tabel.
+  - Echte reistijden van wegen die nog niet gereden zijn, kent hij niet.
+- **`emergency/evaluation/closedloop.py`, `run_closed`:**
+  - Dezelfde lus als `run_day` (revise aan), maar de responders rijden in de echte wereld.
+  - De planner plant opnieuw bij een vrijgave (zoals vroeger), en ook bij een ontdekte blokkade of een incident dat niet meer bereikbaar is.
+  - Na 43200 s loopt de dag door tot iedereen klaar is (geen vrijgaven en geen herpositioneren meer).
+  - Uitkomst: wat echt gereden is (taken met echte aankomsten, verplaatsingen), zodat `day_statistics` ongewijzigd telt wat in de werkelijkheid op tijd was.
+
+**Eigen keuzes binnen A2-45 (nieuw, te verdedigen):**
+- **Een onbereikbaar incident gaat terug naar de planner.** A2-45 zegt alleen "mislukt" (voor teams). Het terug aanbieden is eerlijker, want een andere responder kan het misschien wel bereiken. Lukt dat niemand, dan blijft het onbehandeld.
+- **Alleen met revise.** Ons systeem gebruikt revise, en zonder revise zou een vertraagd plan niet bijgestuurd worden.
+- **`run_day` zelf is niet veranderd.** De bevroren evaluatie blijft dus bit voor bit dezelfde. "Eén simulator met een verwisselbare werkelijkheid" wordt bewezen met een test: met de verwachte wereld als werkelijkheid (`expected_sample`) geeft `run_closed` **exact** hetzelfde resultaat als `run_day`. Dat geldt voor alle taken, verplaatsingen, onbehandelde incidenten en waarschuwingen.
+  - Gecontroleerd op validatiedag 0 (volledige dag, limiet 300 en 2000, treden 1 en 4).
+  - In de tests op een lichtere dag (trede 2 en de regel met "laatste 30 min").
+  - Daarvoor zijn de tijden langs een rit `vertrek + (som van de wegen)`, dezelfde optelling als de zoekfunctie. Afrondingsverschillen kunnen de planner dus niet anders laten kiezen.
+
+**Eerste meting (validatiedag 0, 3 getrokken werelden, limiet 2000), kritiek op tijd:**
+
+| Trede | Wereld 0 | Wereld 1 | Wereld 2 | Verwachte wereld |
+|---|---|---|---|---|
+| 1 (blijven staan) | 13 | 16 | 14 | 14 |
+| 4 (MLP) | 18 | 19 | 19 | 19 |
+
+±7 s per (dag, wereld, trede). Nog geen conclusie: dat is bouwstap 18.
+
+**Eigen fout, gevonden door de gelijkheidstest:** bij het vertrekken gaf ik `max(vrij, gepland vertrek)` als "vrij vanaf" door. Een responder die vóór een nieuwe shift al vrij was, vertrok daardoor niet van de kazerne, terwijl de planner dat wel aannam (A2-11). Nu krijgt `earliest_departure` het echte "vrij vanaf" en het geplande vertrek apart. Daarna was alles exact gelijk.
+
+**Tests (`tests/test_closedloop.py`, 18):**
+- Bij de echte wereld:
+  - De verwachte wereld is wat de planner gelooft.
+  - De responder rijdt het geplande pad in echte tijden.
+  - Hij wacht op het geplande vertrek en op vrij zijn.
+  - Wat de planner ziet: het plan verschoven met de vertraging, en na een omweg zijn tabel.
+  - Een blokkade wordt aan het begin van de weg ontdekt, gedeeld en vermeden, en de tabel verandert.
+  - Een onbereikbaar incident gaat terug.
+  - Een nieuwe shift start aan de kazerne; zonder shift gaat het incident terug.
+  - Een onderbroken verplaatsing stopt aan de volgende knoop (of aan de knoop waar hij precies is); een verplaatsing die nog niet vertrokken is, vervalt; de planner ziet een vertraagde verplaatsing.
+- Bij de gesloten lus:
+  - De verwachte wereld geeft exact `run_day`.
+  - Een ontdekte blokkade wordt gemeld, de planner plant opnieuw zonder vrijgave (gecontroleerd met een spion op de planner), en de omweg wordt gereden.
+  - Een mislukt incident wordt opnieuw gepland en een volgende taak krijgt een nieuwe route.
+  - Een onbereikbaar incident eindigt onbehandeld.
+
+**Eigen fout in een test:** een eerste versie van "plant opnieuw zonder vrijgave" testte eigenlijk de omweg van de responder zelf. Ik heb hem vervangen door een geval waarin de planner zelf een nieuwe route kiest.
+
+**Mutatiecontrole (scratch-script, 13 fouten):** eerst 10/13. Ontsnapt waren:
+- wat de planner ziet tijdens een omweg;
+- de vertraging bij een verplaatsing;
+- het doel van een onderbroken verplaatsing.
+
+Ik heb drie gerichte tests toegevoegd → **13/13**. Alle tests: **1458 geslaagd**.
+
+**Omvang:** 332 regels code + 205 testregels: iets boven de afgesproken ±200, omdat de echte wereld en de lus alleen samen te testen zijn (de gelijkheidstest).
