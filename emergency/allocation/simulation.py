@@ -10,7 +10,13 @@ whenever something new comes out the CSP is solved at `now = t` for
   - with `revise=True`, the tasks that have not departed yet (departure > now).
 
 With `revise=False` earlier tasks stay as they are and new incidents can only
-come after a responder's existing tasks. Travel times are the world model's
+come after a responder's existing tasks.
+
+Every `decide_every` seconds an idle-responder policy (A2-29, A2-30) may send
+the responders that are on duty and have no task left to a waiting node. A
+move is interrupted by a new task or a new waiting place; the responder then
+finishes the road it is on (moves.py). A move only starts on duty and only if
+it arrives before that duty ends. Travel times are the world model's
 expected times; nothing is random. The travel table covers every node of the
 city (A2-7), so it holds nothing about the day's incidents.
 """
@@ -25,6 +31,8 @@ from emergency.search import ShortestPaths, travel_table
 from emergency.world import WorldModel
 
 from .csp import Assignment, ResponderState, schedule_chain, solve_event
+from .duty import earliest_departure
+from .moves import Move, cut, position, start_move
 
 DAY_END = 43200  # a generated day lasts 12 h; no incidents are released after it (A2-31)
 
@@ -34,6 +42,7 @@ class SimulationResult:
     assignments: tuple[Assignment, ...]  # sorted on departure, then responder
     unhandled: tuple[Incident, ...]  # still not planned at the end of the day
     warnings: tuple[str, ...]
+    moves: tuple[Move, ...] = ()  # as driven (interrupted moves end at the node where they stopped)
 
 
 def check_assumptions(city: City, table: dict[str, ShortestPaths]) -> list[str]:
@@ -58,8 +67,13 @@ def check_assumptions(city: City, table: dict[str, ShortestPaths]) -> list[str]:
     return warnings
 
 
+def _duty_end(shifts, t: float) -> float:
+    return next((end for start, end in shifts if start <= t < end), t)
+
+
 def run_day(city: City, world: WorldModel, source: ReleaseSource, revise: bool = False,
-            node_limit: int = 100_000, end: float = DAY_END, step: int = 1) -> SimulationResult:
+            node_limit: int = 100_000, end: float = DAY_END, step: int = 1,
+            policy=None, decide_every: int = 300) -> SimulationResult:
     """One day in closed loop with the release source; polls at 0, step, 2·step, ... ≤ end."""
     responders = city.responders
     table = travel_table(world, world.graph.nodes)  # every node: nothing about today's incidents
@@ -67,33 +81,74 @@ def run_day(city: City, world: WorldModel, source: ReleaseSource, revise: bool =
     plans: dict[str, list[Assignment]] = {r.id: [] for r in responders}
     known: dict[str, Incident] = {}
     waiting: list[Incident] = []  # released but not planned yet (A2-28)
+    moves: dict[str, Move] = {}  # latest move per responder (possibly finished)
+    driven: list[Move] = []  # earlier moves, as far as they were driven
+
+    def where(r, now: float) -> tuple[str, float]:
+        """(location, free from) after the kept tasks, or after a move that started later."""
+        last = plans[r.id][-1] if plans[r.id] else None
+        location, free = (last.path[-1], last.finish) if last else (r.start_location, r.available_from)
+        move = moves.get(r.id)
+        if move is not None and move.departure >= free:
+            location, free = position(move, now)
+        return location, free
+
+    def interrupt(rid: str, now: float) -> None:
+        move = moves.get(rid)
+        if move is not None and move.arrival > now:
+            moves[rid] = cut(move, now)
 
     for now in range(0, math.floor(end) + 1, step):
         released = source.release_until(now)
-        if not released:
-            continue  # nothing new: the plan stays as it is (A2-28)
-        known.update((inc.id, inc) for inc in released)
-        to_plan = waiting + list(released)
-        states = {}
-        for r in responders:
-            if revise:
-                to_plan += [known[a.incident_id] for a in plans[r.id] if a.departure > now]
-                plans[r.id] = [a for a in plans[r.id] if a.departure <= now]
-            last = plans[r.id][-1] if plans[r.id] else None
-            free, location = (last.finish, last.path[-1]) if last else (r.available_from, r.start_location)
-            states[r.id] = ResponderState(free, location, city.shifts[r.id], r.start_location)
+        if released:
+            known.update((inc.id, inc) for inc in released)
+            to_plan = waiting + list(released)
+            states = {}
+            for r in responders:
+                if revise:
+                    to_plan += [known[a.incident_id] for a in plans[r.id] if a.departure > now]
+                    plans[r.id] = [a for a in plans[r.id] if a.departure <= now]
+                location, free = where(r, now)
+                states[r.id] = ResponderState(free, location, city.shifts[r.id], r.start_location)
 
-        solution = solve_event(now, to_plan, responders, states, table, node_limit)
-        for rid, chain in solution.chains.items():
-            plans[rid] += schedule_chain(rid, states[rid], chain, now, table)
-        waiting = sorted(solution.unhandled, key=lambda inc: (inc.timestamp, inc.id))
-        if not solution.complete:
-            warnings.append(f"t={now:g}: node limit {node_limit} reached; "
-                            f"using the best plan found so far")
+            solution = solve_event(now, to_plan, responders, states, table, node_limit)
+            for rid, chain in solution.chains.items():
+                plans[rid] += schedule_chain(rid, states[rid], chain, now, table)
+                interrupt(rid, now)  # it drives to its task from the next node
+            waiting = sorted(solution.unhandled, key=lambda inc: (inc.timestamp, inc.id))
+            if not solution.complete:
+                warnings.append(f"t={now:g}: node limit {node_limit} reached; "
+                                f"using the best plan found so far")
+
+        if policy is None or now == 0 or now % decide_every:
+            continue
+        idle: dict[str, tuple[str, float]] = {}  # id -> (node, when it can leave from there)
+        for r in responders:
+            if plans[r.id] and plans[r.id][-1].finish > now:
+                continue  # still has work
+            start = earliest_departure(city.shifts[r.id], r.start_location, *where(r, now), now)
+            if start is not None and start[0] < _duty_end(city.shifts[r.id], now):
+                idle[r.id] = (start[1], start[0])
+        targets = policy.destinations(now, {rid: node for rid, (node, _) in idle.items()}, list(known.values()))
+        for rid, target in targets.items():
+            node, leave = idle[rid]
+            current = moves.get(rid)
+            if current is not None and current.arrival > now and current.path[-1] == target:
+                continue  # already on its way there
+            new = start_move(rid, node, target, leave, table)
+            if new is not None and new.arrival >= _duty_end(city.shifts[rid], leave):
+                continue  # would only arrive after its duty ends: stay (A2-43)
+            interrupt(rid, now)
+            if new is not None:
+                if rid in moves:
+                    driven.append(moves[rid])
+                moves[rid] = new
 
     assignments = sorted((a for plan in plans.values() for a in plan),
                          key=lambda a: (a.departure, a.responder_id))
-    return SimulationResult(tuple(assignments), tuple(waiting), tuple(warnings))
+    all_moves = sorted(driven + list(moves.values()), key=lambda m: (m.departure, m.responder_id))
+    return SimulationResult(tuple(assignments), tuple(waiting), tuple(warnings),
+                            tuple(m for m in all_moves if len(m.path) > 1))
 
 
 def simulate(scenario: Scenario, world: WorldModel, revise: bool = False,

@@ -1451,3 +1451,37 @@ Op vraag van de student uitgesteld. Voorstel om later te bespreken: pagina's ver
 **Mutatiecontrole (scratch-script):** 9 ingebouwde fouten (geen retry, retry vergeten, revise neemt een taak terug die nu vertrekt, stapgrootte genegeerd, het einde niet bekeken, aansluitende shifts als pauze, een even lange pauze aanvaard, onbereikbare paren genegeerd, **de planner kijkt een minuut vooruit**) → **9/9 opgemerkt**.
 
 **Resultaat:** 1329 tests slagen.
+
+## 2026-12-11: Volgorde van het bouwen aangepast (keuze A2-47)
+
+**Meting (scratch):** op 20 trainingsdagen (8132 incidenten) heeft **geen enkel** incident een team nodig: elk incident kan door één responder alleen gedaan worden. Bij 521 (6%) kunnen maar 1 à 2 responders het (bv. Medical emergency + Rescue: alleen R5 en R10).
+
+**A2-47 (beslist door de student, "Eerst leren"):** eerst het herpositioneren (treden 1–3), de statistieken, de data, het MLP en de evaluatie; teams als terugval (A2-14 t.e.m. A2-23) daarna als er tijd is, anders als gemotiveerde verbetering met deze meting als argument. Reden: het leerdeel (6 punten) en de evaluatie (4 punten) bestaan nog niet, en de deadline is vanavond; teams voegen in deze data alleen snelheid toe bij die 6%, geen dekking.
+
+## 2026-12-11: Bouwstap 9: herpositioneren in de lus, treden 1 en 2 (`moves.py`, `emergency/positioning/`)
+
+**Prompt:** "go next" (en de keuze "Eerst leren", A2-47)
+
+**Wat (A2-29, A2-30):**
+- **`emergency/allocation/moves.py`:** `Move` (responder, route, vertrek, verwachte aankomst per knoop). `start_move` volgt de snelste route; `position(move, nu)` = de volgende knoop waar hij kan stoppen en wanneer hij daar is (de huidige weg wordt afgereden); `cut(move, nu)` = het stuk dat gereden is tot die knoop.
+- **`emergency/positioning/`:** het verwisselbare onderdeel. Een beleid krijgt alleen `nu`, de vrije responders (id → knoop) en de vrijgegeven incidenten, en geeft id → wachtknoop terug. Trede 1 `Stay` (niets doen, = A1), trede 2 `Station` (naar de eigen kazerne).
+- **In `run_day`:** elke 300 s (na het plannen van die seconde) vraagt de lus het beleid om bestemmingen voor de responders die in dienst zijn en geen werk meer hebben. Een verplaatsing start niet als hij pas na het einde van de dienst zou aankomen (A2-43), niet opnieuw als hij al onderweg is naar dezelfde plek, en wordt afgebroken bij de volgende knoop als de responder een taak krijgt of een andere bestemming. De planner ziet een rijdende responder als `(volgende knoop, tijd daar)`: dezelfde toestand als na een taak, dus `csp.py` verandert niet. `SimulationResult.moves` bevat de verplaatsingen zoals ze gereden zijn.
+
+**Tests (`tests/test_positioning.py`, 16, speelgoedwereld met de hand nagerekend):** route en aankomsttijden; geen verplaatsing naar dezelfde of een onbereikbare knoop; positie vóór vertrek, onderweg, precies op een knoop, na aankomst; afbreken; `Stay` = geen beleid; `Station` stuurt een vrije responder naar huis bij de volgende beslissing; een taak onderbreekt de rit bij de volgende knoop en vertrekt van daar; geen verplaatsing als hij pas na het einde van de dienst aankomt, niet uit dienst, niet met werk; niet opnieuw als hij al onderweg is.
+
+**Fouten in mijn eigen tests (3):** (1) een speelgoedwereld waarin C geen uitgaande weg had, terwijl de test verwachtte dat de responder van C naar huis reed; de code had gelijk. Bovendien aanvaardde die test twee uitkomsten met een `or`: nu exact. (2) Na de mutatiecontrole: twee mutanten ontsnapten (een rit herstarten die al onderweg is; responders uit dienst verplaatsen), omdat mijn tests beslisten nadat de rit al aangekomen was en het kazernebeleid gebruikten (een responder uit dienst staat al "aan de kazerne"). Twee scherpere tests toegevoegd (beslissen elke 10 s; een beleid dat iedereen naar C stuurt). (3) In die nieuwe test verwachtte ik vertrek op 60, maar 50 is zelf een beslismoment en de responder is precies dan klaar.
+
+**Mutatiecontrole (scratch-script):** 8 ingebouwde fouten, na de twee extra tests **8/8 opgemerkt**.
+
+**Meting op de gegenereerde dag (420 incidenten; op tijd kritiek/hoog/gemiddeld/laag):**
+| trede | revise | kritiek | hoog | gemiddeld | laag | verplaatsingen |
+|---|---|---|---|---|---|---|
+| 1 blijven staan | nee | 6 | 41 | 73 | 39 | 0 |
+| 2 kazerne | nee | **11** | 40 | 74 | 44 | 82 |
+| 1 blijven staan | ja (limiet 300) | 12 | 51 | 114 | 57 | 0 |
+| 2 kazerne | ja (limiet 300) | **13** | 57 | 115 | 60 | 82 |
+Eén dag, dus nog geen conclusie; wel een eerste teken dat waar een vrije responder wacht ertoe doet (de kazernes liggen centraler dan de laatste incidentplek).
+
+**Nog niet:** `moves.json` en de validator die verplaatsingen kent (A2-32, A2-34): met trede 2 keurt de huidige validator routes af die bij een wachtplaats beginnen. Dat is de volgende stap.
+
+**Resultaat:** 1345 tests slagen.
