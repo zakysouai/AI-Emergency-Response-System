@@ -9,23 +9,27 @@ planner. It reports every problem it finds, each with a code:
     S3 wrong type (ids: non-empty strings, path: non-empty list of strings,
        time: finite number >= 0, not a bool)
     R1 unknown responder          R2 unknown incident
-    R3 incident assigned twice    R4 responder lacks the capability
+    R3 incident assigned twice    R4 responder lacks a required skill (A2-3)
     P1 unknown node               P2 road does not exist
     P3 road is blocked (P(Blocked) > tau)
     P4 path does not end at the incident
-    P5 path does not start where the responder is at that time
+    P5 path does not start where the responder is at that time (after a
+       break between shifts: at its station, A2-11)
     T1 leaves before the incident is known
     T2 leaves before the responder is available
     T3 leaves before its previous task is finished
     T4 two tasks with the same start time, the first of which takes time
-    C1 incident left out although a capable responder can reach it
+    D1 leaves while off duty (A2-10; finishing in overtime is allowed)
+    C1 incident left out although a responder with every skill could still have
+       done it after its last task, while on duty, on a usable route
   warnings (plan is valid but suspicious)
     W1 deadline missed            W2 incident left out, nobody can handle it
     W3 route slower than the fastest one
-    W4 waits for no reason: leaves neither when it becomes free nor when
-       new incidents appear
+    W4 waits for no reason: leaves neither when it becomes free, nor when
+       new incidents appear, nor when a shift starts
 
-Times are compared with a tolerance of 1e-6 s.
+Times are compared with a tolerance of 1e-6 s. The roster is read directly from
+the scenario: the duty rules are checked here without the planner's code.
 """
 
 from __future__ import annotations
@@ -36,7 +40,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import Callable
 
-from emergency.data import Incident, Scenario
+from emergency.data import Incident, Scenario, Shifts
 from emergency.search import uniform_cost_search
 from emergency.world import WorldModel
 
@@ -78,6 +82,26 @@ def _well_typed(entry: dict) -> bool:
             and isinstance(path, list) and len(path) > 0 and all(isinstance(n, str) for n in path)
             and isinstance(time, (int, float)) and not isinstance(time, bool)
             and math.isfinite(time) and time >= 0)
+
+
+def _duty_blocks(shifts: Shifts) -> list[tuple[float, float]]:
+    """The roster with touching shifts ([a, b) and [b, c)) merged: periods without a break."""
+    blocks: list[tuple[float, float]] = []
+    for start, end in shifts:
+        if blocks and blocks[-1][1] == start:
+            blocks[-1] = (blocks[-1][0], end)
+        else:
+            blocks.append((start, end))
+    return blocks
+
+
+def _on_duty(shifts: Shifts, t: float) -> bool:
+    return any(start <= t < end for start, end in shifts)
+
+
+def _break_between(shifts: Shifts, a: float, b: float) -> bool:
+    """True if the responder is off duty at some moment in [a, b]."""
+    return not any(start <= a and b < end for start, end in _duty_blocks(shifts))
 
 
 def _route_time(path: list[str], incident: Incident, location: str, world: WorldModel,
@@ -141,17 +165,25 @@ def validate_plan(data: object, scenario: Scenario, world: WorldModel) -> Valida
 
     # Replay each responder's tasks in order of start time.
     event_times = sorted({i.timestamp for i in scenario.incidents})
+    shift_starts = {start for shifts in scenario.shifts.values() for start, _ in shifts}
     by_responder = defaultdict(list)
+    # When each responder is free after its last task (None: unknown, its route was broken).
+    last_free: dict[str, float | None] = {r.id: r.available_from for r in scenario.responders}
     for index, entry in entries:
         by_responder[entry["responder_id"]].append((entry["time"], index, entry))
     for rid, tasks in by_responder.items():
-        r = responders[rid]
+        r, shifts = responders[rid], scenario.shifts[rid]
         free, location, previous_start = r.available_from, r.start_location, None
         for time, index, entry in sorted(tasks, key=lambda t: t[:2]):
             inc = incidents[entry["incident_id"]]
             where = f"entry {index} ({rid} -> {inc.id})"
-            if not r.can_handle(inc.required_capability):
-                error("R4", f"{where}: {rid} cannot do {inc.required_capability!r}")
+            missing = sorted(inc.skills - r.capabilities)
+            if missing:
+                error("R4", f"{where}: {rid} lacks {missing}")
+            if not _on_duty(shifts, time):
+                error("D1", f"{where}: leaves at {time:g}, but {rid} is off duty then")
+            if free is not None and _break_between(shifts, free, time):
+                location = r.start_location  # every shift starts at the station (A2-11)
             travel = _route_time(entry["path"], inc, location, world, where, error, warn)
             if time < inc.timestamp - EPS:
                 error("T1", f"{where}: leaves at {time:g}, but the incident is only known at {inc.timestamp:g}")
@@ -163,7 +195,8 @@ def validate_plan(data: object, scenario: Scenario, world: WorldModel) -> Valida
                 else:
                     error("T3", f"{where}: leaves at {time:g}, but {rid} is busy until {free:g}")
             if free is not None and time > free + EPS and not any(
-                    abs(time - t) <= EPS for t in event_times if t >= inc.timestamp - EPS):
+                    abs(time - t) <= EPS for t in event_times if t >= inc.timestamp - EPS) and not any(
+                    abs(time - t) <= EPS for t in shift_starts):
                 warn("W4", f"{where}: free at {free:g} but only leaves at {time:g}")
             if travel is None:
                 free = None  # arrival unknown: later timing checks of this responder are skipped
@@ -173,16 +206,21 @@ def validate_plan(data: object, scenario: Scenario, world: WorldModel) -> Valida
                     warn("W1", f"{where}: arrives at {arrival:.1f}, deadline {inc.deadline:g}")
                 free = arrival + inc.time_required
             location, previous_start = inc.location, time
+        last_free[rid] = free
 
     # Every incident must be handled, unless nobody is able to.
     planned = {e["incident_id"] for _, e in entries}
     for inc in scenario.incidents:
         if inc.id in planned:
             continue
-        able = [r.id for r in scenario.responders if r.can_handle(inc.required_capability)
+        able = [r.id for r in scenario.responders if inc.skills <= r.capabilities
+                and last_free[r.id] is not None
+                and any(end > max(last_free[r.id], inc.timestamp) for _, end in scenario.shifts[r.id])
                 and uniform_cost_search(world, r.start_location).time_to(inc.location) is not None]
         if able:
-            error("C1", f"incident {inc.id} is not handled, although {able} could reach it")
+            error("C1", f"incident {inc.id} is not handled, although {able} could still do it "
+                        f"after their last task")
         else:
-            warn("W2", f"incident {inc.id} is not handled: no capable responder can reach it")
+            warn("W2", f"incident {inc.id} is not handled: no responder with every skill can still "
+                       f"depart on duty and reach it")
     return ValidationReport(tuple(errors), tuple(warnings))

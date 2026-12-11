@@ -1403,3 +1403,25 @@ Op vraag van de student uitgesteld. Voorstel om later te bespreken: pagina's ver
 - **De A1-validator keurt het plan af:** 180× R4 (hij kent alleen één vaardigheid) en 38× P5 (een route begint na een pauze aan de kazerne). Dat is de validator-stap (A2-34), de volgende bouwstap.
 
 **Resultaat:** 1298 tests slagen (de 1000 willekeurige events zijn elk een aparte test).
+
+## 2026-12-11: Bouwstap 7: validator met vaardigheden en shifts (`emergency/plan/validator.py`, A2-34 deel T0)
+
+**Prompt:** "go next"
+
+**Wat:** de validator blijft zelfstandig naspelen, zonder code van de planner: het rooster wordt rechtstreeks uit het scenario gelezen (kleine eigen hulpfuncties, niet `duty.py`).
+- **R4:** de responder moet **alle** vaardigheden hebben; de melding noemt wat ontbreekt.
+- **Nieuw D1:** vertrek uit dienst = fout (afwerken in overuren mag).
+- **P5:** was de responder ergens tussen zijn vorige einde en zijn vertrek uit dienst (een pauze), dan begint de route aan de kazerne (A2-11). Aansluitende shifts tellen niet als pauze.
+- **W4:** het begin van een shift is ook een reden om te vertrekken.
+- **C1 strenger:** alleen een fout als een responder met alle vaardigheden het incident **na zijn laatste taak** nog in dienst had kunnen doen. Eerst keek de controle alleen of iemand een shift had na het tijdstip van het incident; dan gaf I415 (t = 41863) een valse C1, terwijl alle vier de geschikte responders bezig waren tot na het einde van hun laatste shift.
+- Teams (R3 per team, R4 voor een team, waarschuwing bij een niet-minimaal team, naspelen in globale volgorde) en `moves.json` komen bij die bouwstappen.
+
+**Op de gegenereerde dag:** zonder revise **geldig** (alleen W1 = te laat, en 1× W2 = I415). Met revise (limiet 2000) **ongeldig: 1× C1**. Dat is een echte vondst, geen fout van de validator: I332 (laag, t = 33265) bleef onbehandeld omdat de node-limiet het zoeken stopte, terwijl R10 hem nog aan het einde van zijn keten kon doen (vrij om 43036, shift tot 43200). Onbehandelde incidenten worden bij latere events niet opnieuw geprobeerd. A2-28 had dat al beslist ("blijven in de planning en worden bij elk volgend event opnieuw geprobeerd"); dat komt in de stap van de simulatielus.
+
+**Tests (`tests/test_validator_a2.py`, 20):** plannen met de hand geschreven voor het A1-Scenario1 met een rooster per test: één van twee vaardigheden ontbreekt / beide aanwezig; vertrek op 0, 29,9 (in dienst), 30 (einde = uit dienst), 50, 100; afwerken in overuren mag; na een pauze vanaf de kazerne (goed) of vanaf het vorige incident (P5), zonder pauze omgekeerd, aansluitende shifts = geen pauze; vrij na het einde van de shift = pauze; vertrek bij het begin van een shift = geen W4; C1 als de responder nog tijd heeft, W2 als zijn laatste shift voorbij is of als hij bezig is tot na zijn shift.
+
+**Twee fouten in mijn eigen testverwachtingen:** twee tests verwachtten "geen enkele melding", maar de validator gaf terecht W1 (I6 echt te laat) en W4 (vertrekken op 20 in plaats van 0 is wachten zonder reden). De tests controleren nu de juiste code.
+
+**Mutatiecontrole (scratch-script):** 10 ingebouwde fouten, **9 opgemerkt**. Gemist: het einde van een dienstblok inclusief maken in de pauzecontrole. Die mutant is (bijna) gelijkwaardig: het verschil treedt alleen op bij vertrek precies op het einde van een shift, en dat geeft al een D1-fout; alleen de bijkomende P5-melding verandert.
+
+**Resultaat:** 1318 tests slagen.
