@@ -1,0 +1,15 @@
+24 validation days, revise=True, node limit 300; invalid plans: 0
+step critical_on_time     high_on_time   medium_on_time      low_on_time        unhandled    mean_response            moves       move_hours   overtime_hours
+1               12.33            58.75           124.67            58.38             7.75          1761.98             0.00             0.00             9.94
+2               12.42            58.46           124.62            58.92             7.71          1743.18            91.00             8.91             9.79
+3               12.88            61.29           126.21            58.54             7.12          1678.60           254.75            26.85             9.40
+3b              13.08            60.46           125.04            59.04             7.67          1719.55           175.29            18.60             9.70
+4               13.79            61.83           126.21            58.50             6.96          1681.99           251.12            26.32             9.70
+5               15.04            62.83           127.08            59.42             6.88          1632.69           253.04            26.84             9.43
+critical on time per day, paired (new - old): mean [95% CI], days better / worse
+   4 vs 1 : +1.46 [-0.08, +3.00], 15 better / 8 worse
+   4 vs 2 : +1.38 [+0.01, +2.74], 17 better / 5 worse
+   4 vs 3 : +0.92 [-0.12, +1.96], 15 better / 9 worse
+   4 vs 3b: +0.71 [-0.41, +1.83], 15 better / 7 worse
+   5 vs 4 : +1.25 [-0.06, +2.56], 14 better / 6 worse
+   3 vs 1 : +0.54 [-0.99, +2.08], 11 better / 11 worse

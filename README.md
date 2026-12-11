@@ -122,6 +122,20 @@ The development log `LOGBOEK.md` (Dutch) records every choice (A2-1, A2-2, ...).
   and the learning curves to `results/training_*.csv`. The `.json` file lists the
   settings, the seed, the days used and the library versions. The evaluation
   days (seed 73) are never used for training or choosing.
+- **The evaluation ladder** (about 3.5 minutes for 24 days):
+
+  ```bash
+  .venv/bin/python ladder.py
+  ```
+
+  Runs every step on the same 24 validation days: 1 stay (baseline), 2 back to
+  the station, 3 zone rule + last 30 minutes, 3b zone rule + hour table, 4 zone
+  rule + the frozen MLP (our system), 5 zone rule + the true future (a
+  yardstick only). Every plan and its moves are validated. It writes one row per
+  (day, step) to `results/ladder_validation.csv` and prints the paired
+  differences in critical incidents on time per day, with a 95% confidence
+  interval. `--split evaluation --days N` is the final, frozen evaluation: run it
+  once, after every choice has been made on validation days.
 - `run.py` still runs a single scenario as in Assignment 1; the command line for
   Assignment 2 (policies, `moves.json`, statistics per day) is still to come.
 
@@ -131,6 +145,7 @@ The development log `LOGBOEK.md` (Dutch) records every choice (A2-1, A2-2, ...).
 run.py                  entry point
 evaluate.py             Monte Carlo sensitivity analysis
 train.py                trains the forecaster (Assignment 2)
+ladder.py               evaluation ladder: steps 1-5 on whole days, paired (Assignment 2)
 models/                 the trained forecaster (frozen) and the linear model
 emergency/data/         loading and checking the scenario files
 emergency/world/        Bayesian network + HMM -> expected cost per road

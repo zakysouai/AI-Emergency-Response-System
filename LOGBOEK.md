@@ -1653,3 +1653,42 @@ Het MLP is duidelijk beter dan het lineaire model (5,3 tegen 6,3): de verborgen 
 **README:** het trainingscommando, wat het schrijft, en `train.py`, `models/` en `emergency/learning/` in de projectstructuur.
 
 **Resultaat:** 1417 tests slagen.
+
+## 2026-12-11: Bouwstap 15: de evaluatieladder (`ladder.py`, `emergency/evaluation/ladder.py`, `learning/baselines.py`)
+
+**Prompt:** "ik heb gepushed, go next"
+
+**Wat (A2-30, A2-44):**
+- **Trede 3b, `HourTable`:** de gemiddelde aantallen per zone in het volgende halfuur, per uur van de dag, over de 96 trainingsdagen (gebruikt geen vrijgegeven incidenten). **Trede 5, `Oracle`:** het echte aantal in (nu, nu + 1800], dus de toekomst: alleen een meetlat (wat een perfecte voorspelling met dezelfde regel oplevert), nooit een deel van het systeem.
+- **`day_statistics`:** per (dag, trede) op tijd per prioriteit (hoofdcijfer, vooraf vastgelegd: kritiek, dan hoog …), onbehandeld, gemiddelde responstijd (aankomst − vrijgave), verplaatsingen en hun rijuren, overuren.
+- **`paired`:** per dag het verschil nieuw − oud, gemiddelde met 95%-interval (t-verdeling, steekproef-sd), aantal dagen beter/slechter (gelijk telt als geen van beide).
+- **`ladder.py`:** alle treden op exact dezelfde dagen, met dezelfde planner (revise, node-limiet 300); elk plan + verplaatsingen door de validator; één CSV-rij per (dag, trede) in `results/ladder_<split>.csv`, samenvatting in `results/ladder_validation.txt`. Exit 1 als een plan ongeldig is.
+
+**Tests (`tests/test_ladder.py`, 10):** uurtabel met de hand (gemiddelde over dagen, uurgrenzen, laatste uur); orakel ziet ook niet-vrijgegeven incidenten; statistieken van een dag met de hand (op tijd, te laat, onbehandeld, responstijd, rijuren, overuren na het einde van de dienst); lege dag; gepaard met de hand (verschillen 2, 3, 2, 3 → 2,5 [1,58; 3,42]), gelijke dagen, foute invoer; het commando op 2 dagen (CSV-vorm, trede 1 heeft geen verplaatsingen, alleen vergelijkingen van gedraaide treden). **Fouten in mijn test:** een assertie eindigde op `or True` (kon nooit falen) en een `__dict__`-truc; rechtgezet. **Mutatiecontrole:** 10 ingebouwde fouten; "trede 1 is kazerne" ontsnapte eerst → controle op 0 verplaatsingen → **10/10 opgemerkt**.
+
+**Resultaat op 24 validatiedagen** (gemiddeld per dag; 57,5 kritieke incidenten per dag; **0 van 144 plannen ongeldig**):
+| trede | kritiek op tijd | hoog | gemiddeld | laag | onbehandeld | responstijd (s) | verplaatsingen | rijuren | overuren |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 blijven staan | 12,33 | 58,75 | 124,67 | 58,38 | 7,75 | 1762 | 0 | 0 | 9,9 |
+| 2 kazerne | 12,42 | 58,46 | 124,62 | 58,92 | 7,71 | 1743 | 91 | 8,9 | 9,8 |
+| 3 laatste 30 min | 12,88 | 61,29 | 126,21 | 58,54 | 7,12 | 1679 | 255 | 26,9 | 9,4 |
+| 3b uurtabel | 13,08 | 60,46 | 125,04 | 59,04 | 7,67 | 1720 | 175 | 18,6 | 9,7 |
+| **4 MLP** | **13,79** | **61,83** | 126,21 | 58,50 | 6,96 | 1682 | 251 | 26,3 | 9,7 |
+| 5 orakel | 15,04 | 62,83 | 127,08 | 59,42 | 6,88 | 1633 | 253 | 26,8 | 9,4 |
+
+Gepaard, kritiek op tijd per dag (95%-interval; dagen beter/slechter):
+- 4 vs 1: **+1,46 [−0,08; +3,00]**, 15/8 · 4 vs 2: +1,38 [+0,01; +2,74], 17/5 · 4 vs 3: +0,92 [−0,12; +1,96], 15/9 · 4 vs 3b: +0,71 [−0,41; +1,83], 15/7 · 5 vs 4: +1,25 [−0,06; +2,56], 14/6 · 3 vs 1: +0,54 [−0,99; +2,08], 11/11.
+- Bijcijfers 4 vs 1: hoog op tijd **+3,1 [+1,3; +4,9]**, responstijd **−80 s [−123; −37]** (beter op 21 van 24 dagen). 4 vs 3: hoog +0,5 [−1,2; +2,3], responstijd +3 s [−31; +38]. 5 vs 4: responstijd −49 s [−81; −17].
+
+**Wat we hieruit (voorzichtig) lezen, op validatie:**
+- De volgorde loopt zoals verwacht: blijven staan ≈ kazerne < laatste 30 min ≈ uurtabel < MLP < orakel. Het MLP is de beste niet-orakel-trede op het hoofdcijfer.
+- Maar de winst is klein tegenover de dag-tot-dag-schommeling: voor kritiek bevat het interval van 4 vs 1 nog net 0. Op hoog en op responstijd is de winst van 4 tegen 1 wel duidelijk.
+- Het orakel haalt nog +1,25 bovenop het MLP: een betere voorspelling zou nog lonen, maar ook een perfecte voorspelling haalt maar ±15 van de 57,5 kritieke incidenten op tijd. **De grootste beperking is capaciteit**, niet het leren: herpositioneren verschuift ±1,5 tot 2,7 kritieke incidenten per dag.
+- Het MLP verslaat "laatste 30 min" op de voorspelfout duidelijk (5,3 tegen 10,1), maar in het systeem is 4 vs 3 niet aangetoond: een betere voorspelling vertaalt zich maar deels in betere posities (de regel en D'Hondt dempen het verschil).
+- Treden 3, 4 en 5 rijden ±26 uur per dag; de uurtabel (3b) minder (19 u) omdat ze binnen een uur niet verandert.
+
+**Aantal evaluatiedagen (A2-44, nog te beslissen vóór de evaluatie):** spreiding (sd) van het dagverschil: 4 vs 1 = 3,65, 4 vs 3 = 2,47. Om een verschil zo groot als op validatie met 80% kans te zien bij 95%: n ≈ ((1,96 + 0,84) · sd / verschil)² ≈ **49 dagen** (4 vs 1) en ±57 (4 vs 3). Voorstel: **60 evaluatiedagen** (seed 73; ±8,5 min rekenen). Met de 8 dagen uit het voorbeeld van de opdracht zou zo'n verschil bijna nooit aantoonbaar zijn.
+
+**Nog vast te leggen vóór de evaluatie:** het aantal dagen, en de planner-instellingen (revise aan, node-limiet 300 is nog niet op validatie gekozen, A2-23).
+
+**Resultaat:** 1426 tests slagen.
