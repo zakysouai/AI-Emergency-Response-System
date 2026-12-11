@@ -7,7 +7,8 @@ so far, and returns a waiting node per idle responder. The evaluation ladder
 
   1 Stay      stay where the last task ended (the Assignment 1 behaviour)
   2 Station   drive back to the own station
-  3, 4, 5     the shared zone rule with a forecast (later build steps)
+  3 ZoneRule + Persistence   the shared zone rule (rule.py) with the last 30 minutes
+  4, 5        the same rule with the MLP / the true future (later build steps)
 """
 
 from __future__ import annotations
@@ -38,3 +39,7 @@ class Station:
 
     def destinations(self, now, idle, released):
         return {rid: self._station[rid] for rid in idle}
+
+
+from .rule import Persistence, ZoneRule, dhondt, match  # noqa: E402
+from .zones import Zones, make_zones  # noqa: E402

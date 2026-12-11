@@ -1504,3 +1504,38 @@ Eén dag, dus nog geen conclusie; wel een eerste teken dat waar een vrije respon
 **Mutatiecontrole (scratch-script):** 11 ingebouwde fouten, na de extra test **11/11 opgemerkt**.
 
 **Resultaat:** 1366 tests slagen.
+
+## 2026-12-11: Bouwstap 11: zones, de gedeelde regel en trede 3 (`positioning/zones.py`, `positioning/rule.py`)
+
+**Prompt:** "go next"
+
+**Wat (A2-38, A2-43, A2-26 trede 3):**
+- **Zones (`make_zones`):** k-medoids met k = 6 op de symmetrische verwachte reistijd ((heen + terug) / 2), alleen publieke data. Om de beurt: elke knoop naar zijn dichtste medoid, elke medoid vervangen door de beste knoop van zijn zone, tot niets verandert. Dat is een lokaal optimum, dus 50 herstarts (vaste seed) en de beste wordt gehouden. De medoid is de wachtknoop van de zone. Op de meegeleverde stad: 0,1 s, gemiddeld **147 s** van een knoop naar zijn wachtknoop (1 herstart: 150 s). In stuk 10 stond 140 s: dat was gemeten met het A1-verkeer ("initial"); met het stationaire verkeer (A2-8) zijn de ritten langer (nagerekend: met "initial" geeft deze code 139 s).
+- **De gedeelde regel (`ZoneRule`), voor de treden 3, 4 en 5 dezelfde (alleen de voorspelling verschilt):** elke 5 min, per dienst (ambulance, politie, brandweer) apart: (1) de vrije responders van die dienst worden over de zones verdeeld in verhouding tot de voorspelling, met **D'Hondt** (zoals zetels bij Belgische verkiezingen; gelijkspel → laagste zone); (2) responders worden aan die plaatsen gekoppeld met de **kleinste totale rijtijd**, exact (dynamisch programmeren over hoeveel plaatsen per zone al bezet zijn; ≤ 10 responders per dienst, dus klein). Wie al in de zone zit die hij krijgt, kost 0 en blijft staan (geen ritten om twee responders te ruilen). Een voorspelling van overal 0 = geen informatie: niemand rijdt.
+- **Trede 3 (`Persistence`):** de voorspelling voor de volgende 30 min = het aantal vrijgegeven incidenten per zone in de laatste 30 min (venster `(nu − 1800, nu]`).
+- numpy is (nog) niet geïnstalleerd: deze stap gebruikt alleen de standaardbibliotheek.
+
+**Tests (`tests/test_rule.py`, 23):** D'Hondt (het schoolvoorbeeld 100k/80k/30k/20k, 8 zetels → 4/3/1/0, en gelijkspel); de toewijzing is optimaal tegen brute kracht (300 willekeurige gevallen, ook met onbereikbare zones); zones zijn een lokaal optimum (elke medoid is de beste knoop van zijn zone, elke knoop zit bij zijn dichtste medoid), deterministisch, de beste herstart wordt gehouden, k = aantal knopen geeft 0; het venster van persistentie (precies 30 min oud telt niet, nog niet vrijgegeven telt niet); de regel met de hand op de speelgoedwereld (7 gevallen + een geval waarin ruilen goedkoper lijkt maar niet mag); trede 3 op een gegenereerde dag: geldig plan met verplaatsingen, en **niet vooruitkijken** (de dag afgekapt op T = 4 u geeft dezelfde taken en hetzelfde gereden stuk van de verplaatsingen tot T).
+
+**Fouten:** (1) een slordig testgeval voor D'Hondt (een `if` die de verwachting overschreef), rechtgezet. (2) Mutatiecontrole: twee mutanten ontsnapten ("0 kost in de eigen zone" weg; "de eerste herstart houden"), omdat geen enkele test een geval had waarin dat iets veranderde. Twee scherpere tests toegevoegd.
+
+**Mutatiecontrole (scratch-script):** 13 ingebouwde fouten, na de twee extra tests **13/13 opgemerkt**.
+
+**Meting op 8 validatiedagen (scratch, node-limiet 300, % op tijd; alle 48 plannen geldig volgens de validator):**
+| | revise | kritiek | hoog | gemiddeld | laag | verplaatsingen/dag | rijuren/dag | kritiek beter/slechter dan 1 |
+|---|---|---|---|---|---|---|---|---|
+| 1 blijven staan | nee | 21,4 | 35,5 | 56,8 | 74,8 | 0 | 0 | – |
+| 2 kazerne | nee | 20,0 | 37,4 | 58,0 | 75,5 | 89 | 8,8 | 3 / 4 |
+| 3 persistentie | nee | **23,2** | 38,8 | 58,3 | 75,2 | 249 | 26,3 | 5 / 3 |
+| 1 blijven staan | ja | 25,2 | 51,2 | 78,2 | 83,7 | 0 | 0 | – |
+| 2 kazerne | ja | 24,4 | 52,6 | 77,7 | 83,9 | 92 | 9,2 | 2 / 5 |
+| 3 persistentie | ja | **28,4** | 53,9 | 79,5 | 82,4 | 254 | 26,7 | 5 / 3 |
+
+**Wat we hieruit (nog niet) besluiten:**
+- Trede 3 haalt gemiddeld 2–3 procentpunt meer kritieke incidenten op tijd dan blijven staan, maar wint maar op 5 van de 8 dagen: nog geen duidelijk verschil. De echte vergelijking (meer dagen, gepaarde verschillen met betrouwbaarheidsinterval) is voor de evaluatiestap (A2-44).
+- **Terug naar de kazerne is níét beter** dan blijven staan op deze 8 dagen, terwijl het op die ene trainingsdag (bouwstap 9) wel zo leek: een goed voorbeeld waarom één dag niets bewijst.
+- Trede 3 rijdt veel: ±250 verplaatsingen en 26 rijuren per dag (het "heen-en-weer" uit A2-43). Een drempel komt er alleen als hij op validatiedagen helpt; dat beslissen we na het MLP, met dezelfde regel voor treden 3 en 4.
+- Revise helpt bij elke trede veel meer (+4–5 pp kritiek, +15 pp hoog) dan de keuze van de wachtplaats.
+- Slechts ±25% van de kritieke incidenten is op tijd: de dag is zwaar voor 30 responders. Dat begrenst hoeveel herpositioneren kan winnen.
+
+**Resultaat:** 1389 tests slagen.
