@@ -3,7 +3,13 @@ name = "emergency-response"
 version = "0.1.0"
 description = "AI decision-support system for storm emergency response (AI practicum)"
 requires-python = ">=3.10"
-dependencies = []
+# Exact versions for reproducibility (A2-42): the learning component (MLP) needs them.
+dependencies = [
+    "numpy==2.5.5",
+    "scipy==1.18.1",
+    "scikit-learn==1.10.0",
+    "joblib==1.6.0",
+]
 
 [project.optional-dependencies]
 test = ["pytest"]

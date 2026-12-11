@@ -1539,3 +1539,15 @@ Eén dag, dus nog geen conclusie; wel een eerste teken dat waar een vrije respon
 - Slechts ±25% van de kritieke incidenten is op tijd: de dag is zwaar voor 30 responders. Dat begrenst hoeveel herpositioneren kan winnen.
 
 **Resultaat:** 1389 tests slagen.
+
+## 2026-12-11: Bibliotheken voor het leerdeel geïnstalleerd (A2-42)
+
+**Prompt:** "Ja, installeer" (op de vraag of numpy en scikit-learn met pip geïnstalleerd mochten worden).
+
+**Wat:**
+- Het systeem-Python (3.14) is "externally managed": pip mag daar niet in installeren. Daarom een **eigen omgeving `.venv/`** in de repo (niet in git, zie `.gitignore`), zonder iets aan het systeem te veranderen.
+- Geïnstalleerd: numpy 2.5.5, scipy 1.18.1, scikit-learn 1.10.0, joblib 1.6.0 (en pytest 9.2.0 in de omgeving).
+- **Versies vastgezet** voor reproduceerbaarheid: in `pyproject.toml` (`dependencies`) en de volledige lijst in `requirements.txt` (`pip freeze`).
+- Opzetten op een andere machine: `python3 -m venv .venv`, `.venv/bin/python -m pip install -r requirements.txt`, tests met `.venv/bin/python -m pytest`.
+
+**Controle:** alle 1389 tests slagen ook in de nieuwe omgeving; een klein MLP leert een lineair verband (R² = 0,99).

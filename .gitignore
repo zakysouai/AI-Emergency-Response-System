@@ -4,3 +4,4 @@ __pycache__/
 
 # Generated incident days (regenerate with the commands in README.md)
 data/
+.venv/
