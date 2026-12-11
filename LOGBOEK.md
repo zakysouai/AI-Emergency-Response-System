@@ -1213,7 +1213,7 @@ Met revise per event mediaan 5, max 23 incidenten. Ideale grens (iedereen vrij a
 - **Wie:** elke 5 min de responders in dienst zonder geplande taak; wie pas na het einde van zijn shift bij de wachtknoop zou zijn, blijft staan.
 - **Per dienst apart verdelen** (anders kan alle politie naar een zone die brandweer nodig heeft); elke dienst dezelfde voorspelling (aanname: vergelijkbare mix van vaardigheden per zone). Verfijning te meten op validatie: vaste tabel uit trainingsdagen "aandeel van de incidenten in zone z per dienst".
 - **Hoeveel per zone: D'Hondt.** De volgende responder gaat naar de zone met de hoogste voorspelling ÷ (al toegekend + 1). Volgt de drukte en spreidt vanzelf (voorbeeld A=8, B=3, C=1, 3 ambulances → A, A, B); gelijke voorspelling → gelijke spreiding.
-- **Wie waarheen:** telkens het paar (responder, plaats in zone) met de kortste reistijd naar de wachtknoop; wie al in een zone staat die hem nodig heeft, heeft reistijd 0 en blijft staan (weinig rondrijden, stabiel).
+- **Wie waarheen:** telkens het paar (responder, plaats in zone) met de kortste reistijd naar de wachtknoop; wie al in een zone staat die hem nodig heeft, heeft reistijd 0 en blijft staan (weinig rondrijden, stabiel). **[Aangepast op 2026-12-11, zie "Keuze A2-43 aangepast": niet gretig maar exact, de kleinste totale reistijd.]**
 - **Bewust niet:** geen verschil binnen een dienst (zeldzame vaardigheden zoals Life support kunnen slecht verspreid raken → beperking/verbetering); planner verandert niet. Risico heen-en-weer pendelen: meten via afstand en aantal verplaatsingen, zo nodig een drempel. Bewust bijna geen instellingen (minder ruimte om het resultaat bij te sturen).
 - **Tests:** nep-voorspelling → D'Hondt-verdeling klopt, per dienst apart, wie goed staat blijft, wie bijna uit dienst gaat vertrekt niet.
 
@@ -1619,3 +1619,37 @@ Eén dag, dus nog geen conclusie; wel een eerste teken dat waar een vrije respon
 Het MLP is duidelijk beter dan het lineaire model (5,3 tegen 6,3): de verborgen laag voegt iets toe. Training is snel, dus de volledige rastervergelijking, 5 seeds en de leercurve over het aantal dagen kunnen zonder probleem. Opvallend: lr 0,003 stopt al bij epoch 14; mogelijk is geduld 20 te kort voor een kleine learning rate (na te kijken in de leercurven van de volgende stap).
 
 **Resultaat:** 1414 tests slagen.
+
+## 2026-12-11: Keuze A2-43 aangepast: exacte koppeling (beslist door de student)
+
+**Prompt:** "waarom de vraag?" en daarna "Exact blijft, pas het logboek aan en go next"
+
+**Aanpassing van A2-43 ("wie waarheen"):** responders worden aan de plaatsen per zone gekoppeld met de **kleinste totale reistijd** (exact), niet meer "telkens het paar met de kortste reistijd" (gretig). Wie al in een zone staat die een plaats krijgt, kost nog altijd 0 en blijft staan.
+
+**Waarom:** exact is nooit slechter dan gretig (gretig kan een plaats geven aan de eerste responder die voor een tweede veel belangrijker was); met ≤ 10 responders per dienst is het even snel; het is getest tegen brute kracht (bouwstap 11). Zo vertellen het logboek (A2-43, met verwijzing) en de code weer hetzelfde.
+
+**Waarom eerst gevraagd:** de code week af van een vastgelegde keuze, en die keuzes moeten jullie bij de verdediging kunnen uitleggen. Een stille afwijking tussen logboek en code is daar een risico.
+
+## 2026-12-11: Bouwstap 14: het trainingscommando (`train.py`) en het bevroren model (`models/`)
+
+**Prompt:** "Exact blijft, pas het logboek aan en go next"
+
+**Wat (A2-42):** één commando, `.venv/bin/python train.py` (±1 min):
+- **Raster** (vooraf vastgelegd): verborgen neuronen 8/16/32/64 × learning rate 0,003/0,01/0,03 × L2 0/0,001 = 24 instellingen, elk met seed 0, op 96 trainings- en 24 validatiedagen. **Keuze = laagste validatiefout.**
+- **Bewaard model = de gekozen instelling met seed 0**, niet de beste van meerdere seeds (geen keuze op geluk). De spreiding over 5 seeds wordt apart bewaard.
+- Ook: de leercurve per epoch (training en validatie), de leercurve over het aantal trainingsdagen (¼, ½, alles; MLP en lineair), en het lineaire model als vergelijking.
+- Uitvoer: `models/forecaster.{joblib,json}` en `models/linear.*` (de `.json` met instellingen, seed, beste epoch, gebruikte dagen, het commando en de versies van Python/numpy/scikit-learn); `results/training_{grid,seeds,epochs,days}.csv`. De evaluatiedagen worden nergens geladen (getest).
+
+**Tests (`tests/test_train.py`, 3, met een klein raster op 4 + 2 dagen):** de laagste validatiefout wordt gekozen; seed 0 wordt bewaard, ook als een andere seed beter is (in de test is dat zo, en de test controleert dat eerst); curves en lineair model worden geschreven; alleen trainings- en validatiedagen worden geladen. **Mutatiecontrole:** 5 ingebouwde fouten (slechtste kiezen, beste seed bewaren, evaluatiedagen gebruiken, punt van de dagcurve vergeten, raster met andere seed); eerst ontsnapte "beste seed bewaren" omdat seed 0 in de test toevallig de beste was → meer seeds in de test en een controle dat een andere seed beter is → **5/5 opgemerkt**.
+
+**Resultaat van de training (validatie-MSE per zone en halfuur; lineair 6,29, uurtabel 8,94):**
+- Raster: beste **32 neuronen, lr 0,01, L2 0: 5,30** (beste epoch 94 van 114). Vlak daarachter: 64/0,003 (5,34), 32/0,003 (5,34–5,36). Lr 0,03 is overal slechter (5,7–6,4: te grote stappen); 8 neuronen is te weinig (5,84+). L2 0,001 maakt weinig uit.
+- 5 seeds van de gekozen instelling: 5,30 / 5,42 / 5,57 / 5,62 / 5,47 → **gemiddeld 5,48, sd 0,13**. **Kritisch:** seed 0 is toevallig de beste van de 5, en de instelling is met seed 0 gekozen: de 5,30 is dus wat te optimistisch ("winner's curse"). De eerlijke schatting is 5,48 ± 0,13: nog altijd duidelijk beter dan lineair (6,29). De echte, onvertekende toets is de evaluatie op de bevroren evaluatiedagen.
+- Leercurve per epoch: training daalt van 5,55 naar 4,75, validatie van 5,96 naar 5,31 en vlakt af; het verschil (±0,55) is matig, geen sterke overfitting.
+- **Leercurve over het aantal dagen:** MLP 6,23 (24 dagen) → 5,72 (48) → 5,30 (96); lineair blijft ±6,3. Omdat de curve nog daalde, extra gemeten (scratch, 3 seeds, zelfde instelling): 96 dagen gemiddeld 5,43, **192 dagen 5,37, 288 dagen 5,37**. Na 96 dagen is de winst kleiner dan de spreiding tussen seeds: **96 trainingsdagen volstaan** (zoals het voorbeeld in de opdracht; A2-41 is hiermee afgerond).
+
+**Bewaard:** `models/forecaster.*` (40 kB) en `results/training_*.csv` horen bij het bevroren model en gaan mee in git.
+
+**README:** het trainingscommando, wat het schrijft, en `train.py`, `models/` en `emergency/learning/` in de projectstructuur.
+
+**Resultaat:** 1417 tests slagen.

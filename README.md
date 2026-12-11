@@ -109,6 +109,19 @@ The development log `LOGBOEK.md` (Dutch) records every choice (A2-1, A2-2, ...).
   Idle responders follow a policy from `emergency/positioning/` (stay, station,
   or the zone rule with a forecast). Moves are written to `moves.json`, next to an
   unchanged `plan.json`; the validator checks both.
+- **Training the forecaster** (about one minute; generates its own days, so no
+  files in `data/` are needed):
+
+  ```bash
+  .venv/bin/python train.py
+  ```
+
+  It tries every setting of a small grid (hidden neurons, learning rate, L2) on
+  96 training days, chooses the lowest error on 24 validation days, and writes
+  the frozen model to `models/forecaster.{joblib,json}` (plus `models/linear.*`)
+  and the learning curves to `results/training_*.csv`. The `.json` file lists the
+  settings, the seed, the days used and the library versions. The evaluation
+  days (seed 73) are never used for training or choosing.
 - `run.py` still runs a single scenario as in Assignment 1; the command line for
   Assignment 2 (policies, `moves.json`, statistics per day) is still to come.
 
@@ -117,11 +130,14 @@ The development log `LOGBOEK.md` (Dutch) records every choice (A2-1, A2-2, ...).
 ```
 run.py                  entry point
 evaluate.py             Monte Carlo sensitivity analysis
+train.py                trains the forecaster (Assignment 2)
+models/                 the trained forecaster (frozen) and the linear model
 emergency/data/         loading and checking the scenario files
 emergency/world/        Bayesian network + HMM -> expected cost per road
 emergency/search/       uniform-cost search (one source to all nodes)
 emergency/allocation/   CSP per event, duty rules, moves, event loop over released incidents
 emergency/positioning/  where idle responders wait: zones, D'Hondt rule, forecasts
+emergency/learning/     the forecaster: inputs/targets per 5 min, days, MLP training
 emergency/plan/         plan.json, moves.json, validator, statistics.txt
 emergency/evaluation/   Monte Carlo evaluation of a plan
 tests/                  pytest test suite

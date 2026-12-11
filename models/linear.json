@@ -1,0 +1,17 @@
+{
+  "medoids": [
+    "N124",
+    "N131",
+    "N33",
+    "N41",
+    "N82",
+    "N89"
+  ],
+  "model": "linear",
+  "validation_mse": 6.294409716976259,
+  "versions": {
+    "numpy": "2.5.5",
+    "scikit-learn": "1.10.0",
+    "python": "3.14.4"
+  }
+}
