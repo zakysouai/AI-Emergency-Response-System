@@ -1425,3 +1425,29 @@ Op vraag van de student uitgesteld. Voorstel om later te bespreken: pagina's ver
 **Mutatiecontrole (scratch-script):** 10 ingebouwde fouten, **9 opgemerkt**. Gemist: het einde van een dienstblok inclusief maken in de pauzecontrole. Die mutant is (bijna) gelijkwaardig: het verschil treedt alleen op bij vertrek precies op het einde van een shift, en dat geeft al een D1-fout; alleen de bijkomende P5-melding verandert.
 
 **Resultaat:** 1318 tests slagen.
+
+## 2026-12-11: Bouwstap 8: simulatielus op vrijgaven (`emergency/allocation/simulation.py`)
+
+**Prompt:** "go next"
+
+**Wat (A2-1, A2-7, A2-27, A2-28, A2-31):**
+- **`run_day(stad, wereld, bron, revise, node_limit, end=43200, step=1)`:** de planner krijgt alleen de `City` en een vrijgavebron. Elke seconde `release_until(t)`; komt er iets nieuws, dan wordt er gepland op `now = t` voor de nieuwe incidenten, de incidenten die vroeger niet gepland konden worden (**opnieuw proberen**, A2-28), en met revise de taken die nog niet vertrokken zijn. Na `end` wordt niets meer vrijgegeven (A2-31).
+- **Reistijdtabel vanuit alle knopen** van de wereld (A2-7), dus zonder de locaties van de incidenten van die dag (het oude `simulate` bouwde de tabel vanuit de incidentlocaties: een structureel lek). De knopen komen uit de wereld waarmee gepland wordt; een A1-test combineerde de stad van Scenario1 met een speelgoedwereld.
+- **`simulate(scenario, ...)`** (A1-aanroep) = dezelfde lus met `Replay`, tot het laatste incident. Alle A1-tests slagen ongewijzigd: de A1-tijdstippen zijn gehele seconden, dus elke seconde kijken geeft dezelfde events.
+- **`check_assumptions`:** waarschuwt als een stad of rooster de aannames van branch-and-bound schendt (bouwstap 6): onbereikbare knopenparen of een pauze die niet langer is dan de langste rit. Alleen als er pauzes zijn. De meegeleverde stad: geen waarschuwingen.
+
+**Meting op de gegenereerde dag (420 incidenten):**
+| | tijd | geldig | onbehandeld | kritiek op tijd |
+|---|---|---|---|---|
+| zonder revise | 0,1 s | ja | I415 | 6/63 |
+| revise, limiet 2000 | 9,0 s | **ja** (bouwstap 7: C1) | I401, I420 | 6/63 |
+| revise, limiet 300 | 1,6 s | ja | I332, I350, I420 | **12/63** |
+- Opnieuw proberen lost de C1 uit bouwstap 7 op: I332 wordt nu bij een later event toch gepland.
+- **Generator = replay:** dezelfde dag via `FromGenerator(IncidentGenerator(...))` geeft exact hetzelfde resultaat als via `Replay`.
+- **Opvallend (nog niet verklaard):** met limiet 300 haalt het plan 12 kritieke incidenten, met limiet 2000 maar 6. Meer zoeken per event is dus niet beter voor de hele dag. Een vermoeden: elk event optimaliseert alleen voor de incidenten die het nu kent (kortzichtig), en een "beter" plan nu kan responders slechter verspreiden voor later. Eén dag bewijst niets: de node-limiet wordt op de validatiedagen gekozen (A2-23, A2-44).
+
+**Tests (`tests/test_simulation_a2.py`, 12) op een lichtere gegenereerde dag (70%):** generator = replay; **niet vooruitkijken** met revise: de dag afgekapt op T = 7200 en 21600 geeft exact dezelfde taken met vertrek ≤ T als de volledige dag; het plan van de dag is geldig volgens de validator (met en zonder revise); kijken per minuut stelt het plan uit tot de volgende minuut; na het einde van de dag wordt niets vrijgegeven; opnieuw proberen (met een nep-CSP die een incident de eerste keer weigert: het komt bij de volgende vrijgave terug); wat aan het einde nog niet gepland is, is onbehandeld; de controle van de aannames (meegeleverde stad in orde, alleen relevant met pauzes, aansluitende shifts zijn geen pauze, een pauze even lang als de langste rit is niet genoeg).
+
+**Mutatiecontrole (scratch-script):** 9 ingebouwde fouten (geen retry, retry vergeten, revise neemt een taak terug die nu vertrekt, stapgrootte genegeerd, het einde niet bekeken, aansluitende shifts als pauze, een even lange pauze aanvaard, onbereikbare paren genegeerd, **de planner kijkt een minuut vooruit**) → **9/9 opgemerkt**.
+
+**Resultaat:** 1329 tests slagen.
