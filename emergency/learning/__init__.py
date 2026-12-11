@@ -3,3 +3,4 @@
 from .features import (FEATURE_NAMES, HORIZON, N_FEATURES, SAMPLE_EVERY, day_examples, features,
                        target)
 from .dataset import DaySet, generated_day, load_days
+from .model import Forecaster, fit_linear, fit_mlp, mse

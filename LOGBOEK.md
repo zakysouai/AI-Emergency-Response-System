@@ -1589,3 +1589,33 @@ Eén dag, dus nog geen conclusie; wel een eerste teken dat waar een vrije respon
 - MSE per dag (uurtabel) varieert van 6,5 tot 11,5: verschillen tussen dagen zijn groot, dus vergelijken gebeurt gepaard per dag.
 
 **Resultaat:** 1404 tests slagen (met `.venv/bin/python -m pytest`).
+
+## 2026-12-11: Bouwstap 13: het MLP trainen en als voorspeller gebruiken (`emergency/learning/model.py`)
+
+**Prompt:** "ik heb gepushed, go next"
+
+**Afwijking van een eerdere keuze, eerst gemeld:** bij het herlezen van A2-43 (stuk 12) staat dat de regel responders koppelt door "telkens het paar met de kortste reistijd" te nemen (gretig). Bouwstap 11 doet dat **exact** (kleinste totale reistijd, dynamisch programmeren), en ik heb dat daar niet als afwijking vermeld. Waarom exact: gretig kan een slechte totale verdeling geven (de eerste neemt de plek die voor een tweede veel belangrijker was), en exact is hier goedkoop (≤ 10 responders per dienst) en met brute kracht getest. De student beslist of dit zo blijft; gretig terugzetten is één functie.
+
+**Wat (A2-42):**
+- **`fit_mlp`:** `MLPRegressor` met één verborgen ReLU-laag, lineaire uitvoer (6 zones), kwadratisch verlies, `sgd` met minibatches van 64, constante learning rate (momentum 0,9 = standaard van scikit-learn), L2 via `alpha`, vaste seed. **Eigen vroegtijdig stoppen:** na elk epoch (één keer door alle trainingsvoorbeelden) de fout op de validatiedagen meten, de gewichten van het beste epoch bewaren (kopie), stoppen na 20 epochs zonder verbetering. De ingebouwde `early_stopping` niet (die mengt voorbeelden van dezelfde dag, A2-41). De fout per epoch (training en validatie) wordt teruggegeven: dat is de leercurve.
+- **Normalisatie:** `StandardScaler`, alleen op de trainingsdagen.
+- **`fit_linear`:** `LinearRegression` op dezelfde invoer: de maatstaf of de verborgen laag iets toevoegt.
+- **`Forecaster`:** invoer → scaler → model → negatieve voorspellingen op 0. Het is aanroepbaar als `(nu, vrijgegeven) → 6 getallen`, dus het past rechtstreeks in de gedeelde regel van bouwstap 11: **trede 4 = `ZoneRule(…, forecaster)`**. Opslaan: `.joblib` (scaler + model) en een leesbare `.json` (wachtknopen van de zones, instellingen, seed, beste epoch, validatiefout, gebruikte dagen). Laden weigert als de zones niet dezelfde zijn.
+
+**Gevonden fout (door een test):** scikit-learn gooit zelf een `ValueError` zodra de gewichten niet meer eindig zijn. Mijn controle op NaN kwam daardoor nooit aan de beurt, en een training die pas na enkele epochs ontspoort zou volledig crashen in plaats van het beste epoch te houden (in de rastervergelijking met learning rate 0,03 had dat de hele run kunnen stoppen). Nu: ontsporen = stoppen met het beste epoch tot dan; ontspoort al het eerste epoch → een duidelijke fout.
+
+**Tests (`tests/test_learning_model.py`, 10, synthetische data, nooit het getrainde MLP, A2-37):** fout met negatieve voorspellingen op 0; het teruggegeven model is dat van het beste epoch en training stopt precies `patience` epochs later; de scaler ziet alleen de training; reproduceerbaar per seed (andere seed → ander model); ontsporen in het eerste epoch → fout, later → beste epoch blijft; het MLP verslaat het lineaire model op een niet-lineair verband; negatieve voorspellingen worden 0 (nepmodel); de voorspeller = de pijplijn op `features`, opslaan + laden geeft dezelfde voorspellingen, andere zones → geweigerd; trede 4 op een gegenereerde dag geeft een geldig plan.
+
+**Mutatiecontrole (scratch-script):** 9 ingebouwde fouten; eerst ontsnapte "negatieve voorspellingen gebruiken" (het getrainde netje voorspelde toevallig nooit iets negatiefs); test met een nepmodel toegevoegd → **9/9 opgemerkt**.
+
+**Eerste trainingen (scratch, 96 training / 24 validatie, seed 0, één run per instelling, dus nog geen keuze):**
+| model | validatie-MSE | beste epoch / gelopen | tijd |
+|---|---|---|---|
+| lineair | 6,29 | – | – |
+| MLP 16 neuronen, lr 0,01 | 5,74 | 30 / 50 | 1 s |
+| MLP 32, lr 0,003 | 5,36 | 14 / 34 | 1 s |
+| MLP 32, lr 0,01 | **5,30** | 94 / 114 | 3 s |
+
+Het MLP is duidelijk beter dan het lineaire model (5,3 tegen 6,3): de verborgen laag voegt iets toe. Training is snel, dus de volledige rastervergelijking, 5 seeds en de leercurve over het aantal dagen kunnen zonder probleem. Opvallend: lr 0,003 stopt al bij epoch 14; mogelijk is geduld 20 te kort voor een kleine learning rate (na te kijken in de leercurven van de volgende stap).
+
+**Resultaat:** 1414 tests slagen.
