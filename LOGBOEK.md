@@ -1551,3 +1551,41 @@ Eén dag, dus nog geen conclusie; wel een eerste teken dat waar een vrije respon
 - Opzetten op een andere machine: `python3 -m venv .venv`, `.venv/bin/python -m pip install -r requirements.txt`, tests met `.venv/bin/python -m pytest`.
 
 **Controle:** alle 1389 tests slagen ook in de nieuwe omgeving; een klein MLP leert een lineair verband (R² = 0,99).
+
+## 2026-12-11: README bijgewerkt voor andere gebruikers
+
+**Prompt:** "ik heb gepushed, go next. vergeet zeker niet deze dingen te vermelden in een readme ofzo voor andere users"
+
+**Wat (`README.md`):** het deel "Requirements" zei nog "alleen de standaardbibliotheek". Nu: installatie met een eigen `.venv` (waarom: het systeem-Python is "externally managed"), `requirements.txt`, Windows-variant, alle commando's met `.venv/bin/python`. Nieuw deel "Assignment 2 (work in progress)": wat er nieuw is, de officiële map `generator/` (ongewijzigd), dagen genereren naar `data/` (nooit naar `Scenarios/`), `run_day` met `Replay`/`FromGenerator`, beleid voor vrije responders, `moves.json`; eerlijk vermeld dat `run.py` nog alleen A1 draait. Projectstructuur en tests aangepast. De generatorcommando's zelf uitgeprobeerd: vanuit `generator/` met `../.venv` geeft Python waarschuwingen, dus de README draait ze vanuit de root.
+
+## 2026-12-11: Bouwstap 12: de data voor de voorspeller (`emergency/learning/`)
+
+**Prompt:** zelfde ("go next")
+
+**Wat (A2-39, A2-40, A2-41):**
+- **`features(t, vrijgegeven, zones)`** (31 getallen): per zone het aantal incidenten in de vensters 0–10, 10–30 en 30–60 min vóór t (18); het uur als one-hot (12); het tempo tot nu (incidenten per verstreken halfuur, 0 op t = 0). **De functie negeert zelf elk incident met tijdstip na t**: ze kan per constructie niet vooruitkijken, wat je haar ook geeft. Dezelfde functie dient straks in de simulatie.
+- **`target(t, ...)`** (6 getallen): per zone het aantal incidenten in (t, t + 1800].
+- **`day_examples`:** één voorbeeld elke 300 s (t = 0 … 42900, 144 per dag), dezelfde momenten als de beslissingen over herpositioneren.
+- **`generated_day` / `load_days`:** de dagen rechtstreeks uit de officiële generator (training en validatie seed 42, evaluatie seed 73, zoals de README van de opdracht), zonder simulator (de stroom reageert niet op ons beleid). Een split blijft per dag gegroepeerd (dagen × 144 × kolommen), zodat vroegtijdig stoppen en evalueren op hele dagen kunnen.
+
+**Tests (`tests/test_learning_data.py`, 15):** de vensters met de hand (randen 599/600/1799/1800/3599/3600 s, een incident na t telt niet); uur-one-hot aan de randen; tempo 0 op t = 0; het doelvenster (t zelf niet, t + 1800 wel); 31 namen = 31 invoeren; **niet vooruitkijken** (hele dag = afgekapte dag, voor alle 144 tijdstippen); **online = offline** (de invoer uit `release_until` in de lus = de trainingsrij); **kruiscontrole:** het doel op t = de vensters 0–30 min van de invoer op t + 30 min; vormen; reproduceerbaar; splits verschillen; evaluatiedagen = seed 73.
+
+**Fout in mijn test:** "splits verschillen" had weer een `or` (zelfde fout als in bouwstap 9), nu exact.
+
+**Mutatiecontrole (scratch-script):** 10 ingebouwde fouten (incidenten na t gebruiken, vensters aan de andere kant gesloten, uur verschoven, tempo per uur, doelvenster met t of zonder t + 30 min, voorbeelden verschoven, volgorde zone/venster omgewisseld, evaluatie met seed 42, split genegeerd) → **10/10 opgemerkt**.
+
+**De dataset (scratch):** 96 training + 24 validatie in 6,3 s; 13 824 trainings- en 3 456 validatievoorbeelden. Gemiddeld doel per zone 1,7–3,6 incidenten per halfuur. Eerste maatstaf, MSE per zone en halfuur op de 24 validatiedagen:
+| voorspeller | MSE |
+|---|---|
+| uniform (gemiddelde per zone van de training) | 9,23 |
+| persistentie (laatste 30 min = trede 3) | **10,12** (slechter dan uniform) |
+| uurtabel (gemiddelde per zone per uur) | 8,94 |
+| lineaire regressie (31 invoeren) | **6,29** |
+
+**Wat dit zegt:**
+- Persistentie is als voorspelling slechter dan gewoon het gemiddelde: één halfuur tellen is te ruizig (bij ±3 incidenten per zone is de toevalsvariatie even groot als het signaal). Dat trede 3 toch iets hielp in bouwstap 11, komt dus waarschijnlijk niet van een goede voorspelling.
+- Het uur alleen voorspelt weinig. Het lineaire model doet het veel beter (6,3 tegen 8,9): de recente vensters en het tempo van de dag dragen informatie (drukke dagen en uitbarstingen).
+- Dit is de lat voor het MLP in de volgende stap: het moet duidelijk beter doen dan 6,29, anders is het lineaire model de eerlijkere keuze (A2-44).
+- MSE per dag (uurtabel) varieert van 6,5 tot 11,5: verschillen tussen dagen zijn groot, dus vergelijken gebeurt gepaard per dag.
+
+**Resultaat:** 1404 tests slagen (met `.venv/bin/python -m pytest`).

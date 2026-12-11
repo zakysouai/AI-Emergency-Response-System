@@ -11,14 +11,25 @@ incident, along which route and when it leaves. It combines:
 - **constraint-based allocation**: a branch-and-bound CSP that assigns incidents
   to responders, re-planned every time new incidents become known.
 
-## Requirements
+## Requirements and setup
 
-- Python 3.10 or newer. The system itself only uses the standard library.
-- `pytest`, only to run the tests.
+- Python 3.10 or newer (developed on 3.14).
+- Assignment 1 only uses the standard library. The learning component of
+  Assignment 2 (an MLP) needs numpy, scipy, scikit-learn and joblib; their exact
+  versions are pinned in `pyproject.toml` and `requirements.txt`.
+
+Many Linux distributions do not let pip install into the system Python
+("externally managed environment"). Use a virtual environment in the repository
+root instead (it is ignored by git):
 
 ```bash
-python3 -m pip install pytest
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
 ```
+
+On Windows the interpreter is `.venv\Scripts\python`. Run every command below
+with this interpreter (`.venv/bin/python run.py ...`, `.venv/bin/python -m pytest`),
+or activate the environment first (`source .venv/bin/activate`) and use `python`.
 
 ## Running
 
@@ -73,6 +84,34 @@ sampled worlds), and for the base plan in worlds sampled from another model
 (stationary traffic, Storm on the roads without reports). Options:
 `--samples N` (default 1000), `--seed S`, and scenario names to run only those.
 
+## Assignment 2 (work in progress)
+
+Assignment 2 adds incidents that need several skills, a shift roster, incidents
+that are released during the day, and a learning component (an MLP that
+forecasts incidents per zone, used to choose where idle responders wait).
+The development log `LOGBOEK.md` (Dutch) records every choice (A2-1, A2-2, ...).
+
+- **`generator/`**: the official assignment package, unchanged: a fixed city
+  (`generator/city/`, including `shifts.csv`) and `incident_generator.py`.
+- **Generating days** (folders in `data/`, ignored by git; the same seed, split,
+  day and demand scale always give the same day):
+
+  ```bash
+  .venv/bin/python generator/incident_generator.py --seed 42 --training 96 --validation 24 --output data/days
+  .venv/bin/python generator/incident_generator.py --seed 73 --evaluation 8 --output data/evaluation
+  ```
+
+  Never write generated days into `Scenarios/`: that folder holds the three
+  Assignment 1 scenarios the tests use.
+- **In code**, a day is simulated with `emergency.allocation.run_day`, which asks a
+  release source for new incidents every second (`Replay` for a list or folder,
+  `FromGenerator` for the official `IncidentGenerator`; both give the same plan).
+  Idle responders follow a policy from `emergency/positioning/` (stay, station,
+  or the zone rule with a forecast). Moves are written to `moves.json`, next to an
+  unchanged `plan.json`; the validator checks both.
+- `run.py` still runs a single scenario as in Assignment 1; the command line for
+  Assignment 2 (policies, `moves.json`, statistics per day) is still to come.
+
 ## Project structure
 
 ```
@@ -81,11 +120,13 @@ evaluate.py             Monte Carlo sensitivity analysis
 emergency/data/         loading and checking the scenario files
 emergency/world/        Bayesian network + HMM -> expected cost per road
 emergency/search/       uniform-cost search (one source to all nodes)
-emergency/allocation/   CSP per event + event loop over the incident timestamps
-emergency/plan/         plan.json, validator, statistics.txt
+emergency/allocation/   CSP per event, duty rules, moves, event loop over released incidents
+emergency/positioning/  where idle responders wait: zones, D'Hondt rule, forecasts
+emergency/plan/         plan.json, moves.json, validator, statistics.txt
 emergency/evaluation/   Monte Carlo evaluation of a plan
 tests/                  pytest test suite
-Scenarios/              the three given scenarios
+generator/              Assignment 2 package (city, shifts, incident generator), unchanged
+Scenarios/              the three given Assignment 1 scenarios
 LOGBOEK.md              development log (Dutch): choices, alternatives, LLM use
 report/report.tex       the report (LaTeX, compiled on Overleaf)
 ```
@@ -93,5 +134,8 @@ report/report.tex       the report (LaTeX, compiled on Overleaf)
 ## Tests
 
 ```bash
-python3 -m pytest
+.venv/bin/python -m pytest
 ```
+
+The tests generate their own (small) days with the official generator; they
+need no files in `data/`.
