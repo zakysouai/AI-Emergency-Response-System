@@ -30,3 +30,14 @@ def filter_traffic(hmm: HMMParams, observations: Sequence[TrafficLevel]) -> dict
         # Normalizing every step keeps numbers from underflowing on long sequences.
         belief = normalize({x: predicted[x] * hmm.emission[x][obs] for x in TrafficLevel})
     return belief
+
+
+def stationary_distribution(hmm: HMMParams, iterations: int = 1000) -> dict[TrafficLevel, float]:
+    """π with π = π·T: the long-run traffic level of a road nobody observed (A2-8).
+
+    Found by applying the transition model to `initial` until it no longer changes.
+    """
+    p = dict(hmm.initial)
+    for _ in range(iterations):
+        p = {to: sum(p[frm] * hmm.transition[frm][to] for frm in p) for to in p}
+    return p

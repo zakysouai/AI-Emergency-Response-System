@@ -11,6 +11,9 @@ Cost of a road with base time t (design choices 2 and 3):
 with c the congestion factor and m_l the factor of traffic level l. The status
 part is the expected factor *given that the road is not blocked*; status and
 traffic are multiplied because they are treated as independent causes.
+
+A road without traffic observations gets the stationary distribution of the
+HMM (A2-8, default) or, as in Assignment 1, `initial` (WorldParams setting).
 """
 
 from __future__ import annotations
@@ -19,10 +22,12 @@ import math
 from dataclasses import dataclass, field
 from typing import Mapping, Sequence
 
-from ..data.models import Edge, Graph, RoadStatus, Scenario, TrafficLevel
+from ..data.models import City, Edge, Graph, RoadStatus, Scenario, TrafficLevel
 from .bayes import road_posterior
 from .distributions import expected_value
-from .hmm import filter_traffic
+from .hmm import filter_traffic, stationary_distribution
+
+UNOBSERVED_TRAFFIC = ("stationary", "initial")
 
 
 def _default_traffic_factors() -> dict[TrafficLevel, float]:
@@ -34,8 +39,12 @@ class WorldParams:
     blocked_threshold: float = 0.5  # τ: a road is unusable when P(Blocked) > τ
     congested_factor: float = 1.5  # given by the assignment
     traffic_factors: Mapping[TrafficLevel, float] = field(default_factory=_default_traffic_factors)
+    # Traffic of a road without observations (A2-8): "stationary" or "initial" (Assignment 1).
+    unobserved_traffic: str = "stationary"
 
     def __post_init__(self):
+        if self.unobserved_traffic not in UNOBSERVED_TRAFFIC:
+            raise ValueError(f"unobserved_traffic must be one of {UNOBSERVED_TRAFFIC}")
         if set(self.traffic_factors) != set(TrafficLevel):
             raise ValueError("traffic_factors needs a factor for every traffic level")
         # Factors are slowdowns: a road is never faster than its base time
@@ -96,11 +105,15 @@ class WorldModel:
         return math.prod(1 - self.beliefs[edge].p_blocked for edge in zip(path, path[1:]))
 
 
-def build_world(scenario: Scenario, params: WorldParams | None = None) -> WorldModel:
+def build_world(city: City | Scenario, params: WorldParams | None = None) -> WorldModel:
+    """One belief per road; only the public city data is used (a Scenario works too)."""
     params = params or WorldParams()
+    unobserved = (stationary_distribution(city.hmm) if params.unobserved_traffic == "stationary"
+                  else dict(city.hmm.initial))
     beliefs = {}
-    for edge, road in scenario.graph.roads.items():
-        status = road_posterior(scenario.road_cpts, scenario.road_evidence.get(edge))
-        traffic = filter_traffic(scenario.hmm, scenario.traffic_observations.get(edge, ()))
+    for edge, road in city.graph.roads.items():
+        status = road_posterior(city.road_cpts, city.road_evidence.get(edge))
+        observations = city.traffic_observations.get(edge, ())
+        traffic = filter_traffic(city.hmm, observations) if observations else dict(unobserved)
         beliefs[edge] = RoadBelief(status, traffic, expected_travel_time(road.base_time, status, traffic, params))
-    return WorldModel(scenario.graph, beliefs, params)
+    return WorldModel(city.graph, beliefs, params)

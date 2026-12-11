@@ -20,6 +20,7 @@ from emergency.data import (
 )
 from emergency.world import (
     WorldParams,
+    stationary_distribution,
     build_world,
     expected_travel_time,
     filter_traffic,
@@ -211,9 +212,32 @@ def test_unreported_unobserved_road_uses_both_defaults():
     s = load_scenario(SCENARIOS / "Scenario2")
     edge = next(e for e in s.graph.roads if e not in s.road_evidence and e not in s.traffic_observations)
     status_factor = (0.685 + 1.5 * 0.18) / (0.685 + 0.18)  # marginalized weather
-    traffic_factor = 0.50 * 1.0 + 0.35 * 1.2 + 0.15 * 1.5  # Scenario 2 `initial`
-    expected = s.graph.roads[edge].base_time * status_factor * traffic_factor
-    assert build_world(s).cost(*edge) == pytest.approx(expected)
+    base = s.graph.roads[edge].base_time * status_factor
+    # Assignment 1 setting: `initial` of Scenario 2.
+    initial = build_world(s, WorldParams(unobserved_traffic="initial"))
+    assert initial.cost(*edge) == pytest.approx(base * (0.50 * 1.0 + 0.35 * 1.2 + 0.15 * 1.5))
+    # Default since A2-8: the stationary distribution of the same HMM.
+    pi = stationary_distribution(s.hmm)
+    assert build_world(s).cost(*edge) == pytest.approx(base * (pi[LOW] * 1.0 + pi[MED] * 1.2 + pi[HIGH] * 1.5))
+    assert build_world(s).beliefs[edge].traffic == pytest.approx(pi)
+
+
+def test_traffic_setting_only_changes_roads_without_observations():
+    s = load_scenario(SCENARIOS / "Scenario2")
+    stationary, initial = build_world(s), build_world(s, WorldParams(unobserved_traffic="initial"))
+    for edge in s.graph.roads:
+        same = stationary.beliefs[edge] == initial.beliefs[edge]
+        assert same == (edge in s.traffic_observations)
+
+
+def test_unknown_traffic_setting_is_refused():
+    with pytest.raises(ValueError, match="unobserved_traffic"):
+        WorldParams(unobserved_traffic="optimistic")
+
+
+def test_world_from_the_city_alone(s1):
+    # A2-6: the world only needs public city data.
+    assert build_world(s1.city).beliefs == build_world(s1).beliefs
 
 
 # --------------------------------------------------------------------------- #

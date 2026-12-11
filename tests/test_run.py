@@ -122,8 +122,9 @@ def test_run_writes_a_valid_plan_and_statistics(tmp_path):
 
 
 @pytest.mark.parametrize("args, line", [
-    (["Scenario3"], " * Deadlines met: 55.0%"),
-    (["Scenario3", "--no-revise"], " * Deadlines met: 50.0%"),
+    # Stationary traffic on unobserved roads (A2-8): 55.0% / 50.0% with the A1 setting.
+    (["Scenario3"], " * Deadlines met: 50.0%"),
+    (["Scenario3", "--no-revise"], " * Deadlines met: 45.0%"),
     (["Scenario2", "--tau", "0"], " * 1 incidents handled"),  # almost every road counts as blocked
 ])
 def test_run_options(tmp_path, args, line):

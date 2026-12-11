@@ -15,7 +15,7 @@ from emergency.allocation import simulate
 from emergency.data import HMMParams, TrafficLevel, Weather, load_scenario
 from emergency.evaluation import MonteCarloResult
 from emergency.plan import compute_statistics
-from emergency.world import build_world
+from emergency.world import WorldParams, build_world
 
 SCENARIOS = Path(__file__).resolve().parent.parent / "Scenarios"
 LOW, MEDIUM, HIGH = TrafficLevel.LOW, TrafficLevel.MEDIUM, TrafficLevel.HIGH
@@ -85,7 +85,7 @@ def test_analyse_rows(s2):
     rows = evaluate.analyse(s2, samples=50, seed=0)
     assert [name for name, _, _ in rows] == [name for name, _, _ in evaluate.DECISIONS] + \
         [f"truth: {kind}" for kind in evaluate.TRUTHS]
-    base_plan = simulate(s2, build_world(s2), revise=True).assignments
+    base_plan = simulate(s2, build_world(s2, WorldParams(unobserved_traffic=evaluate.A1)), revise=True).assignments
     assert all(predicted == compute_statistics(s2, base_plan).met_percentage for _, predicted, _ in rows)
     assert all(len(result.met) == 50 for _, _, result in rows)
 

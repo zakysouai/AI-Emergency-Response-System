@@ -1344,3 +1344,34 @@ Op vraag van de student uitgesteld. Voorstel om later te bespreken: pagina's ver
 **Nog niet:** de planner gebruikt dit nog niet; dat gebeurt bij de allocatie (A2-25: domeinen via vroegste vertrek). De waarschuwing uit A2-11 (een taak loopt tot in de volgende shift) komt in de simulator.
 
 **Resultaat:** 287 tests slagen.
+
+## 2026-12-11: Bouwstap 5: verkeer op wegen zonder observaties (A2-6, A2-8)
+
+**Prompt:** "next"
+
+**Wat:**
+- **`hmm.py`:** `stationary_distribution(hmm)` (π = π·T, door de overgangen herhaald toe te passen op `initial`). Verhuisd uit `evaluate.py`, dat hem nu importeert.
+- **`world.py`:**
+  - `WorldParams.unobserved_traffic`: `"stationary"` (standaard sinds A2-8) of `"initial"` (A1); een andere waarde → fout;
+  - `build_world` neemt een `City` (A2-6), een `Scenario` werkt ook; wegen met observaties blijven HMM-filtering gebruiken; alleen wegen zonder observaties krijgen de gekozen verdeling.
+- **`evaluate.py`** is de A1-analyse (τ, revise, "stationaire waarheid"): die zet `initial` nu expliciet, zodat ze dezelfde A1-resultaten blijft geven en de variant "stationary traffic" nog iets anders betekent dan de basis.
+
+**Effect op de A1-scenario's** (voorspeld % op tijd, initial → stationair):
+| | wegen zonder observaties | revise | geen revise |
+|---|---|---|---|
+| S1 | 0/14 | 71,4 → 71,4 | 71,4 → 71,4 |
+| S2 | 27/30 | 58,3 → 33,3 | 58,3 → 33,3 |
+| S3 | 50/60 | 55,0 → 50,0 | 50,0 → 45,0 |
+
+**Interpretatie (voorzichtig):** dit is het *voorspelde* percentage, gemeten met het eigen model (zelfreferentieel, zie A1 stap 3a). De daling betekent dat het model pessimistischer is over onbekende wegen (in S2 is `initial` 50/35/15% Low/Medium/High, dus optimistischer dan de stationaire verdeling), niet dat de plannen slechter zijn. Of het beter is, moet de 2×2-test uit stuk 14 tonen. S1 verandert niet: elke weg heeft daar observaties.
+
+**Bewust aangepaste A1-tests (A2-37):**
+- `test_world.py`: de A1-verwachting voor een weg zonder data vraagt nu expliciet `initial`; dezelfde test controleert ook de nieuwe standaard (stationair).
+- `test_run.py`: S3 geeft nu 50,0% (revise) en 45,0% (geen revise) in plaats van 55,0% en 50,0%; revise blijft 5 procentpunten beter.
+- `test_evaluate.py`: het basisplan in de vergelijking wordt nu met `initial` gemaakt, zoals `evaluate.py` zelf.
+
+**Nieuwe tests:** de instelling verandert alleen wegen zonder observaties; een onbekende instelling → fout; `build_world(city)` = `build_world(scenario)`.
+
+**Mutatiecontrole (scratch-script):** 5 ingebouwde fouten (instelling genegeerd in beide richtingen, ook geobserveerde wegen overschreven, onbekende instelling toegelaten, standaard blijft `initial`) → **5/5 opgemerkt**.
+
+**Resultaat:** 290 tests slagen.

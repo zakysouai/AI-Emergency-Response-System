@@ -23,20 +23,16 @@ from emergency.data import HMMParams, Scenario, Weather, load_scenario
 from emergency.evaluation import MonteCarloResult, evaluate, sample_worlds
 from emergency.plan import compute_statistics
 from emergency.world import WorldModel, WorldParams, build_world
+from emergency.world import stationary_distribution as stationary
 
 SCENARIOS = Path(__file__).resolve().parent / "Scenarios"
 BASE_TAU = WorldParams().blocked_threshold
+# This is the Assignment 1 analysis: unobserved roads keep `initial` traffic, as then (A2-8).
+A1 = "initial"
+
 DECISIONS = [("base (tau 0.5, revise)", BASE_TAU, True), ("tau 0.3", 0.3, True), ("tau 0.7", 0.7, True),
              ("tau 0.9", 0.9, True), ("no revise", BASE_TAU, False)]
 TRUTHS = ["stationary traffic", "storm"]
-
-
-def stationary(hmm: HMMParams, iterations: int = 1000) -> dict:
-    """π with π = π·T, by repeatedly applying the transition model to `initial`."""
-    p = dict(hmm.initial)
-    for _ in range(iterations):
-        p = {to: sum(p[frm] * hmm.transition[frm][to] for frm in p) for to in p}
-    return p
 
 
 def truth_variant(scenario: Scenario, world: WorldModel, kind: str) -> WorldModel:
@@ -55,11 +51,11 @@ def truth_variant(scenario: Scenario, world: WorldModel, kind: str) -> WorldMode
 
 def analyse(scenario: Scenario, samples: int, seed: int) -> list[tuple[str, float, MonteCarloResult]]:
     """(variant, predicted % deadlines met, Monte Carlo result); the first row is the base."""
-    base = build_world(scenario)
+    base = build_world(scenario, WorldParams(unobserved_traffic=A1))
     worlds = sample_worlds(base, samples, seed)
     rows = []
     for name, tau, revise in DECISIONS:
-        world = build_world(scenario, WorldParams(blocked_threshold=tau))
+        world = build_world(scenario, WorldParams(blocked_threshold=tau, unobserved_traffic=A1))
         plan = simulate(scenario, world, revise=revise).assignments
         rows.append((name, compute_statistics(scenario, plan).met_percentage,
                      evaluate(scenario, plan, world, worlds)))
