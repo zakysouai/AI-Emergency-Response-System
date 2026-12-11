@@ -122,7 +122,7 @@ The development log `LOGBOEK.md` (Dutch) records every choice (A2-1, A2-2, ...).
   and the learning curves to `results/training_*.csv`. The `.json` file lists the
   settings, the seed, the days used and the library versions. The evaluation
   days (seed 73) are never used for training or choosing.
-- **The evaluation ladder** (about 3.5 minutes for 24 days):
+- **The evaluation ladder** (about 20 minutes for 24 days; node limit 2000, chosen on validation days):
 
   ```bash
   .venv/bin/python ladder.py
@@ -134,8 +134,9 @@ The development log `LOGBOEK.md` (Dutch) records every choice (A2-1, A2-2, ...).
   yardstick only). Every plan and its moves are validated. It writes one row per
   (day, step) to `results/ladder_validation.csv` and prints the paired
   differences in critical incidents on time per day, with a 95% confidence
-  interval. `--split evaluation --days N` is the final, frozen evaluation: run it
-  once, after every choice has been made on validation days.
+  interval. `--split evaluation --days 60` is the final, frozen evaluation (60 days,
+  fixed beforehand): run it once, after every choice has been made on
+  validation days.
 - `run.py` still runs a single scenario as in Assignment 1; the command line for
   Assignment 2 (policies, `moves.json`, statistics per day) is still to come.
 

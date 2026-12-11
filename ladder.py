@@ -43,7 +43,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--days", type=int, default=24)
     parser.add_argument("--steps", default=",".join(STEPS))
     parser.add_argument("--no-revise", action="store_true")
-    parser.add_argument("--node-limit", type=int, default=300)
+    parser.add_argument("--node-limit", type=int, default=2000, help="chosen on validation days (A2-49)")
     parser.add_argument("--model", type=Path, default=ROOT / "models" / "forecaster")
     parser.add_argument("--out", type=Path, default=None, help="CSV (default results/ladder_<split>.csv)")
     args = parser.parse_args(argv)

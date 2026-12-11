@@ -1698,3 +1698,33 @@ Gepaard, kritiek op tijd per dag (95%-interval; dagen beter/slechter):
 **Prompt:** "Ja, 60 dagen"
 
 **A2-48:** de finale evaluatie gebruikt **60 evaluatiedagen** (split `evaluation`, seed 73, dagen 0–59), vastgelegd vóór er één evaluatiedag gedraaid is. Reden: uit de validatieladder (bouwstap 15) is de spreiding van het dagverschil 3,65 (4 vs 1) en 2,47 (4 vs 3); om verschillen zo groot als op validatie met 80% kans aan te tonen (95%-interval) zijn ±49 resp. ±57 dagen nodig. Commando: `.venv/bin/python ladder.py --split evaluation --days 60`. Rekentijd ±8,5 min.
+
+## 2026-12-11: Node-limiet gemeten op validatie (A2-23)
+
+**Prompt:** "done, next" en "ok, laat weten als 2000 klaar is"
+
+**Meting:** `ladder.py --steps 1,4 --node-limit L` op dezelfde 24 validatiedagen (revise aan); limiet 300 uit bouwstap 15. CSV's: `results/node_limit_{1,100,2000}_validation.csv`.
+| limiet | trede 1 kritiek | trede 4 kritiek | trede 4 hoog | 4 vs 1 kritiek (95%-interval) | rekentijd per dag per trede |
+|---|---|---|---|---|---|
+| 1 (gretig) | 10,42 | 12,29 | 52,38 | +1,88 [+0,54; +3,21] | 0,4 s |
+| 100 | 11,46 | 13,33 | 60,50 | +1,88 [+0,63; +3,12] | 0,7 s |
+| 300 | 12,33 | 13,79 | 61,83 | +1,46 [−0,08; +3,00] | ±1,5 s |
+| **2000** | 12,75 | **15,17** | **65,33** | **+2,42 [+1,22; +3,62]** | 8,2 s |
+
+Gepaard op trede 4: 2000 vs 300 kritiek **+1,38 [+0,62; +2,13]** (18/4 dagen), hoog **+3,50 [+1,85; +5,15]** (20/3); 300 vs 100: kritiek +0,46 [−0,80; +1,72]; 300 vs 1: hoog +9,46 [+7,59; +11,32] (24/0).
+
+**Wat dit zegt:**
+- Meer zoeken per event loont wel degelijk, en duidelijk. Het vermoeden uit bouwstap 8 ("limiet 300 beter dan 2000", gemeten op één dag) klopt niet: nog een voorbeeld dat één dag niets bewijst.
+- Volgens de afgesproken regel (hoogste kritiek op tijd voor trede 4, bij gelijkspel de snelste) wint **2000**. De curve is nog niet afgevlakt.
+- De winst van het MLP tegen blijven staan blijft bij elke limiet positief (+1,5 tot +2,4) en is met 2000 het duidelijkst. De conclusie over het leerdeel hangt dus niet af van deze keuze.
+- Prijs: 8,2 s per dag per trede, dus de evaluatie (60 dagen × 6 treden) duurt ±50 min.
+
+## 2026-12-11: Keuze A2-49: node-limiet 2000 (beslist door de student)
+
+**Prompt:** "2000 vastleggen"
+
+**A2-49:** de planner gebruikt in de ladder en de evaluatie **node-limiet 2000** per event (revise aan). Gekozen op de 24 validatiedagen volgens de vooraf afgesproken regel (hoogste kritiek op tijd voor trede 4): 2000 doet duidelijk beter dan 300 (+1,38 kritiek per dag [+0,62; +2,13]). `ladder.py` gebruikt nu standaard 2000.
+
+**Eerlijk vermeld:** de curve was bij 2000 nog niet afgevlakt; een hogere limiet (bv. 5000) is niet gemeten. Afweging: rekentijd (2000 = ±50 min voor de evaluatie, 5000 naar schatting ±2 u) tegen een mogelijk kleine extra winst. Mogelijke vraag bij de verdediging ("waarom stopten jullie bij 2000?"): antwoord = rekentijd, en de conclusie over het leerdeel (MLP tegen blijven staan) was bij elke gemeten limiet positief.
+
+**Gevolg:** de validatieladder van bouwstap 15 (alle treden) is gedraaid met limiet 300. De vergelijking van de treden op validatie met limiet 2000 bestaat alleen voor treden 1 en 4 (`results/node_limit_2000_validation.csv`).
