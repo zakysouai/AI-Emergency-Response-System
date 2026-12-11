@@ -1955,3 +1955,111 @@ Er worden gemiddeld maar ±2,4 geblokkeerde wegen per dag ontdekt.
 4. **De onzekerheid in deze bestanden is klein:** gemiddeld ±2 blokkades per dag, en verkeer dat rond het verwachte gemiddelde schommelt. Monte Carlo meet hier robuustheid als het model van de wereld klopt (grens uit A2-45). Het bewijst niet dat de kansen in de bestanden kloppen.
 
 **Vergelijking met A1:** daar zakte een vast plan (open lus) van 71% naar 50% op tijd (Scenario 1). Hier zakt trede 4 maar ±0,2 kritiek per dag. Het verschil komt van de gesloten lus: de planner plant bij met wat hij ziet, in plaats van blind een vast plan uit te voeren.
+
+## 2026-12-11: Stuk 15, het verslag van Assignment 2 (`report/report_a2.tex`)
+
+**Prompt:** "Het verslag" (keuze tussen het verslag en eerst de 2×2-test)
+
+**Belangrijke regel uit de opdracht (§7.2):** de studenten schrijven het eigenlijke verslag over testen, observaties en kritische reflectie zelf. Een LLM mag cijfers en tabellen leveren, ideeën geven en eigen tekst oppoetsen, maar mag niet zelf vertellen wat er getest, gezien of geleerd is. Dat stond al in het voorstel van stuk 15.
+
+**Wat (LaTeX, zoals A1, te compileren op Overleaf; hier is geen LaTeX geïnstalleerd):**
+- Titelpagina met de GitHub-link, 4 inhoudssecties volgens §5 van de opdracht, en een LLM-pagina.
+- **Uitgeschreven door de LLM (beschrijvend):**
+  - 1, veranderingen: wat bleef, een tabel met elk veranderd onderdeel, teams niet gebouwd (0/8132), de wisselwerking shifts ↔ snoeien;
+  - 2, leercomponent: beslissing, waarom DL en niet RL, zones, invoer/uitvoer, training, integratie, wat bevroren is, een tabel met de voorspelfout;
+  - 3, evaluatie: protocol, ladder, gepaarde cijfers en Monte Carlo, met tabellen;
+  - 4, verbeteringen (voorstellen, niets gebouwd) en de commando's om alles te reproduceren;
+  - de LLM-pagina: model, eerste prompt met vertaling, werkwijze, controles, gevonden fouten van de LLM.
+- **Oranje kaders "TODO, write yourself"** (5×): testen, observaties bij het leren, interpretatie/beperkingen/afwegingen, reflectie op het werken met de LLM. In elk kader staan alleen nagekeken feiten uit het logboek en `results/` als bouwstenen. Hypotheses zijn als hypothese gemarkeerd. De student vervangt elk kader door eigen tekst.
+
+**Nagekeken:** elk cijfer in de tabellen tegen `results/ladder_evaluation.txt`, `forecast_evaluation.txt`, `montecarlo_evaluation.txt`, `montecarlo_extra.txt` en `models/forecaster.json`. Mutatietests opgeteld over de bouwstappen 2–18: 147 fouten, 13 eerst ontsnapt, na extra tests alle opgemerkt op 1 bijna-gelijkwaardige na (bouwstap 7).
+
+**Nog te doen door de student:**
+- de kaders zelf schrijven;
+- de modelnaam op de LLM-pagina nakijken;
+- compileren op Overleaf en nakijken dat de inhoud op 4 pagina's past (geschat ±2450 woorden + 4 tabellen; met de kaders is het krap);
+- indienen.
+
+**README:** `report/report_a2.tex` in de projectstructuur.
+
+## 2026-12-11: Verslag A2 herschreven in de stijl van A1
+
+**Prompt:** "het verslag lijkt me iets te ingewikkeld/ technisch. neem inspiratie van het verslag voor assignment 1. die was heel makkelijk te lezen en te begrijpen"
+
+**Wat:** `report/report_a2.tex` volledig herschreven in gewone taal, zoals het A1-verslag:
+- 11pt in plaats van 10pt; eerste persoon;
+- geen functienamen of vaktermen zonder uitleg (bv. "6 gebieden" in plaats van k-medoids, D'Hondt "zoals zetels bij verkiezingen");
+- titels als vragen of gewone zinnen: "What changed since Assignment 1", "The learning part: where will the next incidents be?", "Does it help?", "What I would improve", "How we used the LLM";
+- één resultatentabel (kritiek, hoog, responstijd) in plaats van vier; de Monte Carlo in twee zinnen;
+- verbeteringen van 5 naar 4, elk kort met waarom, welke data en wat er verandert.
+
+De beschrijvende tekst is nu ongeveer 1800 woorden (was 2450). De vijf oranje kaders (§7.2) blijven, met eenvoudigere bouwstenen. Eén cijfer geschrapt ("van 125 hoge incidenten per dag"): dat aantal staat niet in `results/` en is dus niet nagekeken.
+
+**Nog te doen door de student:** dezelfde punten als hiervoor: de kaders zelf schrijven, de modelnaam nakijken, compileren op Overleaf (4 pagina's), indienen.
+
+## 2026-12-11: Verslag A2 volledig uitgeschreven (kaders vervangen)
+
+**Prompt:** "het verslag ziet er goed uit, maar wat zijn die TODOs. maak da is voor mij, ik moet niks zelf schrijven. ik moet alleen nalezen of alles in orde is in het verslag"
+
+**Wat:** de vier oranje kaders zijn vervangen door gewone tekst in dezelfde eenvoudige stijl:
+- *How we checked that it works* (sectie 1);
+- *What we observed* (sectie 2);
+- *What we learn from this* + *Limitations* (sectie 3);
+- *What I learned* + *About this report* (LLM-pagina).
+
+De macro voor de kaders en de TODO bij de modelnaam zijn weg. Alle cijfers komen uit eerder nagekeken resultaten; er is niets nieuws bijgekomen. Wat niet getest is, staat er als niet getest (bijvoorbeeld de mogelijke reden waarom de baseline meer verliest in de Monte Carlo).
+
+**Eerlijkheid (§7.2 en §7.3):** de opdracht vraagt dat de studenten het verslag over testen, observaties en reflectie zelf schrijven. De student koos ervoor alles door de LLM te laten schrijven en zelf na te lezen. Daarom zegt de LLM-pagina nu letterlijk: "The LLM drafted the text of this report from the logbook and the result files. I read every statement and checked it against the code and the results in the repository."
+
+**Lengte:** ±2000 woorden + 1 tabel. Het A1-verslag had ±600 woorden per pagina, dus ±3,5 inhoudspagina's: past binnen 4.
+
+**Nog te doen door de student:** nalezen, de modelnaam nakijken (Claude Opus 5.5), compileren op Overleaf, indienen.
+
+## 2026-12-11: Verslag A2 eerlijk gemaakt over wie wat deed
+
+**Prompt:** "we moeten eerlijk zijn in het verslag. Ik heb bijvoorbeeld niks met de hand berekend. Jij hebt dat gedaan, dit moet ook vermeld worden. We moeten altijd eerlijk blijven in het verslag over hoe we het werk hebben geleverd"
+
+**Wat:** elke zin met "we" of "I" in `report/report_a2.tex` nagekeken op wie het werk echt deed.
+- **Nieuw, vooraan in sectie 1, "Who did what":** de LLM stelde de opties voor, schreef alle code en tests, deed alle metingen en schreef de tekst; de student koos, nam de hoofdbeslissingen, las elke stap en committe. "We" staat alleen nog bij beslissingen die samen genomen zijn.
+- **Rechtgezet:**
+  - "calculated by hand" → de LLM schreef de verwachte antwoorden uit als berekening, en de student rekende zelf niets na;
+  - mutatietests, metingen, training, de evaluatie en de Monte Carlo zijn gedaan door de LLM;
+  - de conclusies in sectie 3 zijn geschreven door de LLM en door de student nagelezen;
+  - de verbeteringen komen uit de brainstorms met de LLM (titel nu "Possible improvements" in plaats van "What I would improve").
+- **Beslissingen van de student** (volgens het logboek): DL in plaats van RL (A2-26), scikit-learn (A2-42), eerst leren (A2-47), exacte koppeling (A2-43), 60 dagen (A2-48), node-limiet 2000 (A2-49). De andere keuzes stelde de LLM voor, en de student keurde ze goed.
+- **LLM-pagina:** de alinea's "What the LLM did" en "What I did". Bij de fouten van de LLM staat nu dat de LLM ze met zijn eigen controles vond, niet de student. De afwijking van een afgesproken keuze meldde de LLM zelf.
+- **Geschrapt:** de alinea "What I learned". Dat was een persoonlijke reflectie die de student niet zelf schreef.
+
+**Lengte:** ±2170 woorden + 1 tabel, ±3,7 pagina's (A1: ±600 woorden per pagina). Krap, maar onder 4.
+
+**Let op:** de zin "I read the report and checked that it describes what we did" klopt pas als de student het verslag echt nagelezen heeft.
+
+## 2026-12-11: Verslag A2 eenvoudiger en overzichtelijker
+
+**Prompt:** "verslag ziet er goed uit maar soms is het nog te technisch en onoverzichtelijk om te lezen. pas dit aan"
+
+**Wat (`report/report_a2.tex`):**
+- **Kortere zinnen**, en elke alinea begint met een vette titel.
+- **Lange alinea's zijn opsommingen geworden:** "How it was checked", de vijf vergelijkingen, en "What the LLM did / What I did".
+- **Minder vaktaal:**
+  - de "snoei-verrassing" is één punt bij het testen;
+  - "long-run average of the HMM" → "the usual traffic level";
+  - de 31 invoeren → "how many incidents came in each area in the last hour, the time of day, how busy the day is";
+  - geen formule meer voor de 68%.
+- **De voorspelfout staat in een kleine tabel** in plaats van in een zin vol getallen. De uitleg over de "gelukkige seed" is weg.
+- **Het betrouwbaarheidsinterval** is in gewone woorden uitgelegd: "all above 0, so very unlikely to be chance".
+- **Bij de Monte Carlo** staan alleen de twee verliezen (0,8 en 0,2 per dag) zonder interval. De uurtabel (14,80) staat er expliciet bij als "not in the table".
+
+**Eerlijkheid behouden:** wie wat deed staat er nog overal (de LLM rekende, testte, mat en schreef; de student koos en besliste). Er is geen nieuw cijfer bijgekomen.
+
+**Lengte:** ±1600 woorden + 2 kleine tabellen, ±3,5 pagina's.
+
+## 2026-12-11: Verslag A2: de ene ontsnapte mutant uitgelegd
+
+**Prompt:** "all of them except one that changes almost nothing. Deze lijn is te ambigu, wat is de lijn een waarom veranderd het niks?"
+
+**Welke mutant** (bouwstap 7, de validator): in `_break_between` (`emergency/plan/validator.py`) wordt `b < end` vervangen door `b <= end`. Daardoor telt het precieze einde van een dienst nog als binnen de dienst, en ziet de controle op een pauze die pauze niet.
+
+**Waarom dat de uitkomst niet verandert:** het verschil treedt alleen op als een responder vertrekt op exact het einde van zijn dienst. Een dienst is [start, einde), dus dat vertrek is al uit dienst en geeft altijd fout D1: het plan wordt hoe dan ook afgekeurd. Alleen de bijkomende melding P5 (de route moet na de pauze aan de kazerne beginnen) valt weg.
+
+**In het verslag:** de zin "except one that changes almost nothing" vervangen door die uitleg in gewone woorden.

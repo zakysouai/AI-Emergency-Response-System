@@ -1,0 +1,307 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2cm]{geometry}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+\setlist{itemsep=2pt, topsep=4pt}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+
+\newcommand{\repo}{\url{https://github.com/zakysouai/AI-Emergency-Response-System}}
+
+
+\begin{document}
+
+% ------------------------------------------------------------------ title page
+\begin{titlepage}
+  \centering
+  \vspace*{4cm}
+  {\LARGE\bfseries Emergency Response System\par}
+  \vspace{0.3cm}
+  {\Large Assignment 2: multiple skills, shifts and learning\par}
+  \vspace{0.4cm}
+  {\large Artificial Intelligence Practicum, University of Antwerp\par}
+  \vspace{2cm}
+  {\large\bfseries GitHub repository\par}
+  \vspace{0.2cm}
+  {\large \repo\par}
+  \vspace{2cm}
+  {\large Zaky Souai -- 20226844\par}
+  \vspace{0.3cm}
+  {\large 11 December 2026\par}
+  \vfill
+\end{titlepage}
+
+
+% ------------------------------------------------------------------ 1
+\section{What changed since Assignment 1}
+
+In Assignment 1, all incidents were known at the start. Now a whole day of
+about 420 incidents comes in one by one, responders work in shifts, and some
+incidents need two skills. \texttt{run.py} plays such a day second by second and
+writes the plan, the moves of free responders and the statistics. The README
+explains how to run everything.
+
+\textbf{Who did what.} This work was done together with an LLM (Claude). The LLM
+proposed the options, wrote all code and tests, ran all measurements and wrote
+this report. I chose between the options, made the main decisions, read every
+step and committed it. The last page gives the details.
+
+\textbf{What stayed the same.} How the system estimates whether a road is
+blocked or busy (Bayes and the HMM), how it finds the fastest route (UCS), how
+it decides who goes where (branch-and-bound, Critical incidents first), and the
+separate check of every plan.
+
+\textbf{What is new.}
+\begin{itemize}
+  \item \textbf{Two skills.} A responder can only take an incident if it has
+    \emph{all} the skills it needs.
+  \item \textbf{Shifts.} A responder only leaves for a task during its shift. It
+    may finish the task after its shift ends (overtime). After a break, it
+    starts again at its station.
+  \item \textbf{Incidents come in during the day.} The planner only sees an
+    incident once it is released, and plans again every time new incidents
+    arrive. It has no way to see future incidents.
+  \item \textbf{Free responders can move.} Every 5 minutes, a free responder can
+    be sent to a better place to wait. This is where the learning part comes in
+    (Section 2). The baseline lets them stay where they are, as in Assignment 1.
+  \item \textbf{Roads without traffic data} now get the usual traffic level.
+    Before, they looked faster than the other roads, so routes went over them
+    too often.
+  \item \textbf{The plan check} now also checks skills, shifts and the moves of
+    free responders.
+\end{itemize}
+
+\textbf{Teams are not built.} Two responders could also handle an incident
+together. But the LLM measured that on 20 generated days, no incident needed
+that: there was always one responder with all the skills. So I chose to build
+the learning part first. Teams are the first proposed improvement.
+
+\textbf{How it was checked.} The LLM wrote all tests and ran all checks; I did
+not calculate or test anything by hand myself.
+\begin{itemize}
+  \item 1\,470 automatic tests, all passing. For small tests, the LLM wrote the
+    expected answer out as a calculation, so it can be checked on paper.
+  \item The planner was compared with simply trying all combinations. This found
+    a real problem: with shifts, a shortcut the planner uses is not always
+    correct. In our city it is (breaks are longer than any trip), and the program
+    now checks this at the start.
+  \item A test checks that the planner never uses incidents that are not
+    released yet.
+  \item The LLM put 147 small bugs into the code on purpose (mutation testing).
+    The tests now catch all of them except one. That bug makes the plan check
+    treat the exact end of a shift as still part of the shift. This only
+    matters for a responder that leaves at exactly that moment, and such a
+    plan is rejected anyway, because leaving after the shift has ended is not
+    allowed. So the outcome of the check does not change; only one extra error
+    message is missing.
+  \item All 360 plans of the final evaluation passed the plan check.
+\end{itemize}
+
+% ------------------------------------------------------------------ 2
+\section{The learning part: where will the next incidents be?}
+
+\textbf{The idea.} Incidents are not spread evenly over the city, and the busy
+parts change during the day. A Critical incident can only be reached in time
+from nearby. So if the system can predict where the next incidents will be,
+free responders can wait closer to them.
+
+\textbf{Why deep learning and not reinforcement learning.} The LLM listed the
+arguments for both; I chose deep learning. The training days already contain the
+right answer (how many incidents came where), so a network can simply learn from
+examples. With reinforcement learning, it is hard to tell which move caused a
+good result hours later. The downside: the network only predicts, and a fixed
+rule decides the moves, so a good prediction does not guarantee good moves.
+
+\textbf{How it works.}
+\begin{enumerate}
+  \item \textbf{Six areas.} The city is split into 6 areas, using only the road
+    map. Each area has one central waiting place.
+  \item \textbf{What the network sees.} Every 5 minutes: how many incidents came
+    in each area in the last hour, the time of day, and how busy the day is so
+    far.
+  \item \textbf{What it predicts.} How many incidents will come in each area in
+    the next 30 minutes.
+  \item \textbf{The network.} A small neural network with one hidden layer. The
+    LLM trained it on 96 generated days, and used 24 other days to choose its
+    settings and to decide when to stop training.
+  \item \textbf{From prediction to moves.} The free responders of each service
+    (ambulance, police, fire) are divided over the areas: busier areas get more,
+    like seats in an election. Each responder then goes to the place that keeps
+    the total driving short. A responder already in the right area stays.
+\end{enumerate}
+During the evaluation, everything is frozen: nothing was changed after seeing
+the evaluation days.
+
+\textbf{How good is the prediction?} The LLM compared the network with simpler
+predictions on 60 new days (lower error is better):
+\begin{center}
+\begin{tabular}{lc}
+  \toprule
+  Prediction & Error \\
+  \midrule
+  the same as the last 30 minutes & 9.9 \\
+  the average of the training days & 8.9 \\
+  the average per hour of the day & 8.6 \\
+  a linear model (no hidden layer) & 6.1 \\
+  \textbf{our neural network} & \textbf{5.4} \\
+  \bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item The network is clearly the best, and the hidden layer helps (5.4 against
+    6.1).
+  \item ``The same as the last 30 minutes'' is even worse than a plain average:
+    half an hour of incidents is mostly chance.
+  \item 96 training days were enough: more days did not improve the network.
+\end{itemize}
+
+% ------------------------------------------------------------------ 3
+\section{Does it help?}
+
+\textbf{How we compared.} Five ways of handling free responders, each with the
+same planner on the same days:
+\begin{enumerate}
+  \item stay where you are (the \textbf{baseline});
+  \item go back to the station;
+  \item the rule from Section 2 with a simple prediction (the last 30 minutes);
+  \item the rule with the neural network (\textbf{our system});
+  \item the rule with the real future. This is impossible in practice; it only
+    shows the best the rule can do.
+\end{enumerate}
+Before running anything, we agreed that the number of Critical incidents on time
+counts most. The LLM calculated that about 60 days were needed to see a
+difference; I fixed 60 days, and the LLM ran the final evaluation once.
+
+\begin{center}
+\begin{tabular}{lccc}
+  \toprule
+  & Critical on time & High on time & average \\
+  & (of 58 per day) & (per day) & response time \\
+  \midrule
+  1 stay (baseline) & 13.95 & 61.1 & 1718 s \\
+  2 back to station & 13.80 & 62.3 & 1717 s \\
+  3 rule + last 30 minutes & 14.00 & 63.8 & 1664 s \\
+  \textbf{4 rule + neural network} & \textbf{15.50} & \textbf{65.4} & \textbf{1637 s} \\
+  5 rule + real future & 16.22 & 66.3 & 1606 s \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Main result.} Our system gets \textbf{1.55 more Critical incidents on
+time per day} than the baseline. This is very unlikely to be chance: the 95\%
+interval goes from 0.70 to 2.40, all above 0. Our system is also better than
+options 2 and 3.
+
+\textbf{And if the roads are not as expected?} The table assumes every road
+behaves as the model expects. So the LLM also let the responders drive in 20
+randomly drawn versions of the city per day, on 10 days (Monte Carlo). A
+responder only finds a blocked road when it gets there, and then the planner
+plans again. Our system still gets 2.05 more Critical incidents on time than
+the baseline.
+
+\textbf{What this means.} These conclusions were written by the LLM; I read and
+checked them.
+\begin{itemize}
+  \item \textbf{Moving only helps with a good prediction.} Options 2 and 3 are
+    not better than staying. Options 3 and 4 use the same rule, so the gain of 4
+    comes from the network.
+  \item \textbf{The network gets about two thirds} of what a perfect prediction
+    gets. But the rule with a simple average per hour gets close too (14.80, not
+    in the table); the network's extra gain over it is too small to be sure
+    about.
+  \item \textbf{There are simply too few responders.} Even with the real future,
+    only 16 of the 58 Critical incidents are on time.
+  \item \textbf{There is a price:} about 27 extra hours of driving per day.
+  \item \textbf{Uncertain roads.} The baseline loses about 0.8 Critical
+    incidents per day there, our system only about 0.2. A possible reason, not
+    tested: responders that are well spread out suffer less from a slow road. Only about 2 blocked roads per day were found, so the
+    roads in these files are not very uncertain.
+\end{itemize}
+
+\textbf{Limitations.} The Monte Carlo test used only 10 days, and its ``real''
+cities come from our own probabilities. All services follow the same prediction.
+Teams are not built.
+
+% ------------------------------------------------------------------ 4
+\section{Possible improvements}
+
+These ideas came out of the brainstorms with the LLM; none of them is built.
+Each would be tested like above: on the validation days, against the current
+system.
+\begin{enumerate}
+  \item \textbf{Teams.} Send two responders together when no single responder can
+    be on time. No new data is needed; the planner, the plan check and the
+    simulation change (work starts when the last member arrives).
+  \item \textbf{A prediction per service.} Now ambulances, police and fire trucks
+    follow the same prediction. Predicting per service sends each one where it
+    is needed. The data already contains the skills; the network's output and
+    the rule change.
+  \item \textbf{Less driving.} Only move a responder when it gains enough. Only
+    the rule changes.
+  \item \textbf{More tests.} Try the network on days with 30\% more incidents.
+\end{enumerate}
+
+\textbf{Reproducing.} The README lists the commands to train the network
+(\texttt{train.py}), run the evaluation (\texttt{ladder.py}), the Monte Carlo
+test (\texttt{montecarlo.py}) and one day (\texttt{run.py}). The trained network
+is saved in \texttt{models/}.
+
+% ------------------------------------------------------------------ LLM page
+\newpage
+\section*{How we used the LLM}
+
+We used \textbf{Claude} (made by Anthropic), model Claude Opus 5.5, through the
+\textbf{Claude Code} desktop app.
+
+\textbf{What the LLM did.}
+\begin{itemize}
+  \item read the assignment and split it into pieces;
+  \item explained the concepts and proposed the options for every design
+    choice, with their pros and cons;
+  \item wrote all the code and all the tests, including the calculations behind
+    the tests and the mutation tests;
+  \item trained the network and ran the evaluation and the Monte Carlo test;
+  \item kept the logbook (\texttt{LOGBOEK.md}) and wrote this report.
+\end{itemize}
+
+\textbf{What I did.}
+\begin{itemize}
+  \item set the way of working, as in Assignment 1: first a brainstorm without
+    code, then small steps of at most about 200 lines, a logbook entry per step,
+    and I commit every step myself;
+  \item chose deep learning instead of RL, a library (scikit-learn) to save time,
+    the learning part before teams, exact matching of responders to waiting
+    places, 60 evaluation days and the search limit (both fixed before the
+    evaluation);
+  \item approved the other design choices that the LLM proposed.
+\end{itemize}
+
+\textbf{Mistakes of the LLM.} These were found by the LLM's own checks, not by
+me: tests that could never fail; a responder in the Monte Carlo test that did
+not start its shift at the station; and a test script that left a bug in
+\texttt{run.py} (restored from a backup). The LLM also reported itself that its
+code no longer matched an agreed choice; I then decided to keep the new version.
+
+\textbf{About this report.} The LLM wrote the text from the logbook and the
+result files, and checked every number against those files. I read the report
+and checked that it describes what we did.
+
+\textbf{First relevant prompt} (9 December 2026, in Dutch):
+\textit{``Assignment 2 just dropped. Ik heb die in de directory geplaatst. lees
+de pdf en bekijk het zipbestand. Voor nu wil ik geen code. net als bij de eerste
+assignment wil ik eerst dat we begrijpen wat er gevraagd wordt van ons en hoe we
+deze hele taak kunnen opsplitsen in relevante stukken die we dan stap voor stap
+zullen opbouwen.''}\\
+\textcolor{darkgray}{Translation: I put Assignment 2 in the directory. Read the
+pdf and look at the zip file. No code for now. As in the first assignment, I
+first want us to understand what is asked and how to split the task into
+relevant pieces that we build step by step.}
+
+\end{document}

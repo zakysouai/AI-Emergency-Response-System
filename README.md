@@ -201,7 +201,8 @@ tests/                  pytest test suite
 generator/              Assignment 2 package (city, shifts, incident generator), unchanged
 Scenarios/              the three given Assignment 1 scenarios
 LOGBOEK.md              development log (Dutch): choices, alternatives, LLM use
-report/report.tex       the report (LaTeX, compiled on Overleaf)
+report/report.tex       the Assignment 1 report (LaTeX, compiled on Overleaf)
+report/report_a2.tex    the Assignment 2 report (LaTeX, compiled on Overleaf)
 ```
 
 ## Tests
