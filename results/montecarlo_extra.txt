@@ -1,0 +1,12 @@
+4 vs 1 high_on_time: +4.21 [+2.36, +6.05] 9/1
+4 vs 1 mean_response: -96.31 [-128.92, -63.70] 0/10
+4 vs 1 unhandled: -0.34 [-0.76, +0.07] 1/9
+4 vs 1 per world: better 137, equal 13, worse 50 of 200
+step 1: sampled - expected world -0.78 [-1.41, -0.14]
+step 3: sampled - expected world +0.17 [-0.67, +1.02]
+step 4: sampled - expected world -0.22 [-1.66, +1.21]
+step 5: sampled - expected world -0.43 [-1.63, +0.78]
+expected world days 0-9 4 vs 1: +1.50 [-0.02, +3.02]
+expected world days 0-9 4 vs 3: +1.40 [-0.29, +3.09]
+expected world days 0-9 5 vs 4: +0.60 [-1.46, +2.66]
+critical total per day: 57.9

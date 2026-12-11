@@ -137,6 +137,23 @@ The development log `LOGBOEK.md` (Dutch) records every choice (A2-1, A2-2, ...).
   interval. `--split evaluation --days 60` is the final, frozen evaluation (60 days,
   fixed beforehand): run it once, after every choice has been made on
   validation days.
+- **Closed-loop Monte Carlo** (A2-45; about 10 minutes on 20 cores):
+
+  ```bash
+  .venv/bin/python montecarlo.py
+  ```
+
+  Runs steps 1, 3, 4 and 5 on evaluation days 0-9, each in 20 sampled true
+  worlds (roads blocked or congested, traffic, as in the Assignment 1 Monte
+  Carlo; seed `1000 * day + k`, so every step drives in exactly the same
+  worlds). Responders really drive in the sampled world; the planner keeps
+  planning with expected times and learns positions at nodes and blocked roads
+  as they are found (`emergency/evaluation/truth.py`, `closedloop.py`). With the
+  expected world as truth this loop gives exactly `run_day`'s result (tested).
+  Writes `results/montecarlo_evaluation.csv` (one row per day, world and step)
+  and prints the paired differences: first the mean over the worlds of a day,
+  then the interval over the days. `--days`, `--worlds`, `--steps` and
+  `--processes` change the size.
 - **One day with `run.py`**: a folder with `shifts.csv` (every folder the
   generator writes) is run as an Assignment 2 day; the Assignment 1 scenarios
   (no `shifts.csv`) run as before.
@@ -170,6 +187,7 @@ run.py                  entry point: one scenario or one generated day
 evaluate.py             Monte Carlo sensitivity analysis
 train.py                trains the forecaster (Assignment 2)
 ladder.py               evaluation ladder: steps 1-5 on whole days, paired (Assignment 2)
+montecarlo.py           closed-loop Monte Carlo in sampled true worlds (Assignment 2)
 models/                 the trained forecaster (frozen) and the linear model
 emergency/data/         loading and checking the scenario files
 emergency/world/        Bayesian network + HMM -> expected cost per road

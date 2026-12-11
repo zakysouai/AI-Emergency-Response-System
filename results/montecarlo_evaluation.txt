@@ -1,0 +1,11 @@
+10 evaluation days x 20 sampled worlds, closed loop, node limit 2000; seeds 1000*day+k
+step critical_on_time     high_on_time        unhandled    mean_response            moves    blocked_found   expected world (ladder)
+1               12.22            58.25             5.28          1839.82             0.00             2.31           13.00
+3               13.28            61.27             4.79          1735.67           260.90             2.50           13.10
+4               14.28            62.45             4.94          1743.52           264.92             2.36           14.50
+5               14.68            64.21             4.47          1686.59           256.34             2.54           15.10
+critical on time per day (mean over the worlds of a day), paired over days (new - old): mean [95% CI], days better / worse
+   4 vs 1 : +2.05 [+0.51, +3.59], 8 better / 2 worse
+   4 vs 3 : +1.00 [-0.15, +2.15], 5 better / 4 worse
+   5 vs 4 : +0.40 [-1.04, +1.84], 7 better / 3 worse
+   3 vs 1 : +1.05 [-0.58, +2.68], 8 better / 2 worse

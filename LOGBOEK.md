@@ -1883,3 +1883,75 @@ Plan geldig; ±7 s per dag.
 Ik heb drie gerichte tests toegevoegd → **13/13**. Alle tests: **1458 geslaagd**.
 
 **Omvang:** 332 regels code + 205 testregels: iets boven de afgesproken ±200, omdat de echte wereld en de lus alleen samen te testen zijn (de gelijkheidstest).
+
+## 2026-12-11: Bouwstap 18, Monte Carlo deel 2: script en resultaten (A2-45)
+
+**Prompt:** "Ja, bouwstap 18"
+
+**Wat:** `montecarlo.py` (root).
+- **Werelden:** per (dag, wereld k) één getrokken wereld met seed `1000·dag + k`. De seed hangt alleen af van (dag, k): **common random numbers**, dus elke trede rijdt in exact dezelfde werelden.
+- **Wat de cijfers betekenen:** de dagcijfers van de ladder (`day_statistics`), maar "op tijd" is nu de echte aankomst in de getrokken wereld.
+- **Vergelijking:** eerst per dag middelen over de werelden, dan het gepaarde interval over de dagen. Werelden van dezelfde dag zijn niet onafhankelijk (A2-45).
+- **Uitvoering:** parallel over (dag, wereld) met `multiprocessing` (20 kernen). Elk proces laadt zelf de stad, de zones en het bevroren MLP.
+- **Ter vergelijking** worden ook de cijfers van dezelfde dagen in de verwachte wereld getoond (uit `results/ladder_evaluation.csv`).
+
+**Tests (`tests/test_montecarlo_a2.py`, 12):**
+- de seed is uniek per (dag, wereld);
+- elke trede heeft het juiste beleid;
+- elke trede krijgt exact dezelfde getrokken wereld en de gekozen node-limiet;
+- er wordt eerst per dag gemiddeld (met de hand nagerekend);
+- er is één rij per dag, wereld en trede, en ontdekte blokkades worden geteld;
+- de verwachte wereld wordt uit de ladder gelezen;
+- foute aantallen geven een gebruiksfout.
+
+**Mutatiecontrole (7 fouten):** 7/7 opgemerkt, bv. een andere wereld per trede, botsende seeds, interval over werelden in plaats van dagen. Alle tests: **1470 geslaagd**.
+
+**Run:**
+- Commando: `.venv/bin/python montecarlo.py`, op commit `44e55c7` + dit script, alles bevroren.
+- Opzet: 10 evaluatiedagen (0–9) × 20 werelden × treden 1, 3, 4, 5. Dat zijn 800 dagen in gesloten lus, in 17 min.
+- Uitvoer: `results/montecarlo_evaluation.{csv,txt}` en `results/montecarlo_extra.txt`.
+- Er is niets gekozen op deze dagen. De omvang lag vast in A2-45 (10 × 20 × treden 1, 3, 4, 5).
+
+**Resultaten (gemiddeld per dag, 57,9 kritieke incidenten per dag):**
+
+| Trede | Kritiek op tijd (getrokken) | Verwachte wereld (zelfde dagen) | Hoog op tijd | Onbehandeld | Responstijd (s) | Ontdekte blokkades |
+|---|---|---|---|---|---|---|
+| 1 blijven staan | 12,22 | 13,00 | 58,25 | 5,28 | 1840 | 2,3 |
+| 3 laatste 30 min | 13,28 | 13,10 | 61,27 | 4,79 | 1736 | 2,5 |
+| 4 MLP (ons systeem) | 14,28 | 14,50 | 62,45 | 4,94 | 1744 | 2,4 |
+| 5 orakel | 14,68 | 15,10 | 64,21 | 4,47 | 1687 | 2,5 |
+
+**Gepaard over 10 dagen** (eerst gemiddeld per dag over de 20 werelden), kritiek op tijd:
+
+| Vergelijking | Verschil [95%-interval] | Dagen beter / slechter | Aangetoond? |
+|---|---|---|---|
+| 4 vs 1 | **+2,05 [+0,51; +3,59]** | 8 / 2 | ja |
+| 4 vs 3 | +1,00 [−0,15; +2,15] | 5 / 4 | nee |
+| 5 vs 4 | +0,40 [−1,04; +1,84] | | nee |
+| 3 vs 1 | +1,05 [−0,58; +2,68] | | nee |
+
+**Bijcijfers 4 vs 1:**
+- hoog +4,21 [+2,36; +6,05];
+- responstijd −96 s [−129; −64], sneller op 10/10 dagen;
+- onbehandeld −0,34 [−0,76; +0,07].
+
+Per wereld is 4 beter dan 1 in 137, gelijk in 13 en slechter in 50 van de 200.
+
+**Kost van de onzekerheid** (getrokken − verwachte wereld, zelfde dagen):
+
+| Trede | Verschil [95%-interval] | |
+|---|---|---|
+| 1 | −0,78 [−1,41; −0,14] | aangetoond |
+| 3 | +0,17 | niet aangetoond |
+| 4 | −0,22 [−1,66; +1,21] | niet aangetoond |
+| 5 | −0,43 | niet aangetoond |
+
+Er worden gemiddeld maar ±2,4 geblokkeerde wegen per dag ontdekt.
+
+**Conclusies:**
+1. **De winst van ons systeem overleeft een onzekere wereld.** 4 vs 1 is +2,05 kritiek per dag, en het interval bevat 0 niet. Op dezelfde 10 dagen in de verwachte wereld was dat +1,50 [−0,02; +3,02] (op 60 dagen +1,55, aangetoond). De winst is dus zeker niet kleiner in de getrokken werelden.
+2. **Wel aangetoond op 10 dagen:** 4 vs 1 op kritiek, hoog en responstijd. **Niet aangetoond op 10 dagen:** 4 vs 3 en het verschil met het orakel. Dat geldt ook in de verwachte wereld op deze 10 dagen; op 60 dagen was 4 vs 3 wel aangetoond. 10 dagen is weinig. Meer werelden per dag helpen daar niet: de spreiding tussen dagen domineert.
+3. **Een mogelijke uitleg, niet bewezen:** de baseline (blijven staan) lijdt het meest onder de onzekerheid (−0,78, het enige aangetoonde verlies). Wie al goed verspreid staat, verliest minder als een rit trager uitvalt of omgereden moet worden.
+4. **De onzekerheid in deze bestanden is klein:** gemiddeld ±2 blokkades per dag, en verkeer dat rond het verwachte gemiddelde schommelt. Monte Carlo meet hier robuustheid als het model van de wereld klopt (grens uit A2-45). Het bewijst niet dat de kansen in de bestanden kloppen.
+
+**Vergelijking met A1:** daar zakte een vast plan (open lus) van 71% naar 50% op tijd (Scenario 1). Hier zakt trede 4 maar ±0,2 kritiek per dag. Het verschil komt van de gesloten lus: de planner plant bij met wat hij ziet, in plaats van blind een vast plan uit te voeren.
