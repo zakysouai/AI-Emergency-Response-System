@@ -1692,3 +1692,9 @@ Gepaard, kritiek op tijd per dag (95%-interval; dagen beter/slechter):
 **Nog vast te leggen vóór de evaluatie:** het aantal dagen, en de planner-instellingen (revise aan, node-limiet 300 is nog niet op validatie gekozen, A2-23).
 
 **Resultaat:** 1426 tests slagen.
+
+## 2026-12-11: Keuze A2-48: 60 evaluatiedagen (beslist door de student)
+
+**Prompt:** "Ja, 60 dagen"
+
+**A2-48:** de finale evaluatie gebruikt **60 evaluatiedagen** (split `evaluation`, seed 73, dagen 0–59), vastgelegd vóór er één evaluatiedag gedraaid is. Reden: uit de validatieladder (bouwstap 15) is de spreiding van het dagverschil 3,65 (4 vs 1) en 2,47 (4 vs 3); om verschillen zo groot als op validatie met 80% kans aan te tonen (95%-interval) zijn ±49 resp. ±57 dagen nodig. Commando: `.venv/bin/python ladder.py --split evaluation --days 60`. Rekentijd ±8,5 min.
