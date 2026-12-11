@@ -46,8 +46,8 @@ def simulate(scenario: Scenario, world: WorldModel, revise: bool = False,
                 to_plan += [incidents[a.incident_id] for a in taken_back]
                 plans[r.id] = [a for a in plans[r.id] if a.departure <= now]
             last = plans[r.id][-1] if plans[r.id] else None
-            states[r.id] = (ResponderState(last.finish, last.path[-1]) if last
-                            else ResponderState(r.available_from, r.start_location))
+            free, location = (last.finish, last.path[-1]) if last else (r.available_from, r.start_location)
+            states[r.id] = ResponderState(free, location, scenario.shifts[r.id], r.start_location)
 
         solution = solve_event(now, to_plan, responders, states, table, node_limit)
         for rid, chain in solution.chains.items():

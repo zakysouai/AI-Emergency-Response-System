@@ -19,7 +19,8 @@ import pytest
 
 import run
 from emergency.allocation import Assignment, simulate
-from emergency.data import Incident, Priority, Responder, ResponderType, RoadStatus, TrafficLevel, load_scenario
+from emergency.data import (ALWAYS_ON_DUTY, Incident, Priority, Responder, ResponderType, RoadStatus,
+                            TrafficLevel, load_scenario)
 from emergency.evaluation import MonteCarloResult, SampledWorld, evaluate, execute, format_monte_carlo, sample_worlds
 from emergency.world import RoadBelief, WorldModel, build_world
 from tests.helpers import toy_world
@@ -38,7 +39,8 @@ def city(s1, tasks, deadline=1000.0, time_required=0.0):
     """Scenario with responder R at A and one incident per (incident id, location) in `tasks`."""
     incidents = tuple(Incident(iid, loc, Priority.HIGH, deadline, "X", 0.0, time_required) for iid, loc in tasks)
     responders = (Responder("R", ResponderType.AMBULANCE, "A", frozenset({"X"}), 0.0),)
-    return dataclasses.replace(s1, city=dataclasses.replace(s1.city, responders=responders), incidents=incidents)
+    city = dataclasses.replace(s1.city, responders=responders, shifts={"R": ALWAYS_ON_DUTY})
+    return dataclasses.replace(s1, city=city, incidents=incidents)
 
 
 def task(incident_id, path, departure=0.0):

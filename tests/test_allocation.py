@@ -14,7 +14,7 @@ import pytest
 
 from emergency.allocation import ResponderState, schedule_chain, simulate, solve_event
 from emergency.allocation.csp import _add, _chain_score
-from emergency.data import Incident, Priority, Responder, ResponderType, load_scenario
+from emergency.data import ALWAYS_ON_DUTY, Incident, Priority, Responder, ResponderType, load_scenario
 from emergency.search import travel_table
 from emergency.world import build_world
 from tests.helpers import toy_world
@@ -150,7 +150,7 @@ def test_node_limit_still_returns_a_full_plan():
 
 def brute_force_score(now, incidents, responders, states, table):
     """Every responder (or none) for every incident, every order per responder."""
-    options = [[r.id for r in responders if r.can_handle(i.required_capability)] + [None] for i in incidents]
+    options = [[r.id for r in responders if i.skills <= r.capabilities] + [None] for i in incidents]
     best = None
     for choice in itertools.product(*options):
         groups = {}
@@ -216,7 +216,7 @@ def test_every_assignment_is_valid(name, revise):
         free, location = r.available_from, r.start_location
         for a in sorted((a for a in result.assignments if a.responder_id == r.id), key=lambda a: a.departure):
             inc = incidents[a.incident_id]
-            assert r.can_handle(inc.required_capability)
+            assert inc.skills <= r.capabilities
             assert a.departure >= max(free, inc.timestamp)  # one task at a time, nothing before it is known
             assert a.path[0] == location and a.path[-1] == inc.location
             costs = [world.cost(x, y) for x, y in zip(a.path, a.path[1:])]
@@ -268,7 +268,8 @@ def test_revise_puts_a_new_incident_before_a_waiting_task():
     c1 = incident("C1", "C", CRIT, deadline=40, time_required=5)
     h = incident("H", "B", HIGH, deadline=15, timestamp=5.0, time_required=5)
     s1 = load_scenario(SCENARIOS / "Scenario1")
-    city = dataclasses.replace(s1.city, responders=(responder("R", "A", available_from=10.0),))
+    city = dataclasses.replace(s1.city, responders=(responder("R", "A", available_from=10.0),),
+                               shifts={"R": ALWAYS_ON_DUTY})
     s = dataclasses.replace(s1, city=city, incidents=(c1, h))
     order = {revise: [(a.incident_id, a.arrival) for a in simulate(s, world, revise=revise).assignments]
              for revise in (False, True)}

@@ -1375,3 +1375,31 @@ Op vraag van de student uitgesteld. Voorstel om later te bespreken: pagina's ver
 **Mutatiecontrole (scratch-script):** 5 ingebouwde fouten (instelling genegeerd in beide richtingen, ook geobserveerde wegen overschreven, onbekende instelling toegelaten, standaard blijft `initial`) → **5/5 opgemerkt**.
 
 **Resultaat:** 290 tests slagen.
+
+## 2026-12-11: Bouwstap 6: planner met meerdere vaardigheden (T0) en shifts (`csp.py`, `simulation.py`)
+
+**Prompt:** "go next"
+
+**Wat (A2-5, A2-10 t.e.m. A2-13, A2-25):**
+- **`ResponderState`** krijgt `shifts` (standaard altijd in dienst) en `station`; met shifts maar zonder kazerne → fout. Zo blijven de A1-aanroepen `ResponderState(vrij, plaats)` geldig.
+- **`_legs`:** elke taak vertrekt op `earliest_departure` (bouwstap 4): in dienst vanaf waar hij is, na een pauze vanaf de kazerne; geen shift meer → keten onmogelijk. Altijd in dienst = exact de A1-regel.
+- **Geschiktheid T0:** één responder moet alle vaardigheden hebben (`incident.skills <= capabilities`); teams komen later.
+- **`simulate`** geeft elke responder zijn rooster en kazerne mee.
+
+**Fout gevonden door de brute-force-test (belangrijk voor de verdediging):** met 2000 willekeurige kleine events gaf branch-and-bound 3 keer een slechter resultaat dan brute force. Oorzaak (seed 434): knoop C is een doodlopende knoop (geen enkele weg vertrekt). De keten [I0] vanaf C is onmogelijk, maar [I2, I0] wel: I2 duwt de responder in overuren, zijn volgende shift begint aan de kazerne, en van daar is I0 wel bereikbaar. Een taak invoegen kan een keten dus **mogelijk maken** of een latere taak **vroeger** laten aankomen. Daarop steunt de snoeiregel ("invoegen maakt niets beter"). In A1 kon dat niet: zonder shifts verandert invoegen de vertrekplaats niet.
+- **Wanneer het wel klopt:** als elke knoop elke andere bereikt **en** elke pauze langer is dan elke rit. Dan vertrekt een responder na een pauze minstens één pauze later, en komt hij nooit vroeger aan dan rechtstreeks. In de echte stad klopt dat: alle paren bereikbaar (stuk 2), pauzes 2 u, langste rit 1426 s. Dit staat nu als aanname in de docstring van `csp.py`.
+- **Test aangepast:** de willekeurige testwerelden zijn nu sterk samenhangend (een cyclus S→A→B→C→D→S plus willekeurige wegen); pauzes 80 s > langste rit 60 s. Daarna **0 verschillen op 5000 gevallen**.
+- **Te doen:** een waarschuwing in de simulator als een stad of rooster deze aannames schendt (samen met de controle uit A2-11).
+
+**Bewust aangepaste A1-tests:** de brute force en de geldigheidstest gebruiken `skills <= capabilities` (voor één vaardigheid identiek aan `can_handle`); twee tests die responder "R" in de stad zetten, geven die nu ook een eigen rooster (de stad was inconsistent: rooster van R1–R4 met alleen R).
+
+**Nieuwe tests (`tests/test_allocation_a2.py`):** alleen een responder met alle vaardigheden is kandidaat (ook als een andere dichterbij is); niemand met alle vaardigheden → onbehandeld (T0); uit dienst → vertrek bij het begin van de shift vanaf de kazerne; na overuren vertrekt de volgende taak in de volgende shift vanaf de kazerne; geen shift meer → onbehandeld; de planner rekent op een shift die later begint als die vroeger aankomt; 1000 willekeurige events met rosters en vaardigheden = brute force, en nooit een vertrek uit dienst; een bewakingstest dat die gevallen echt meerdere vaardigheden en vertrekken na een pauze bevatten (geen te makkelijke test).
+
+**Meting op een gegenereerde dag (420 incidenten, scratch-script):**
+- Elk incident heeft minstens één responder die **alle** vaardigheden alleen heeft. Teams zijn op deze dag dus nooit nodig voor de dekking, alleen voor extra capaciteit of snelheid.
+- Zonder revise: 0,1 s; 419 behandeld; kritiek op tijd **6/63**. Met revise (limiet 2000): 8,9 s; kritiek 6/63, hoog 58/124, gemiddeld 114/160, laag 53/73; de limiet wordt in 393 events geraakt.
+- 0 vertrekken uit dienst; 46 taken met overuren (samen ±12 u).
+- **Ter vergelijking, dezelfde dag zonder shifts:** kritiek 19/63 (zelfde als de meting in stuk 5). Shifts halen dus veel capaciteit weg (mediaan 20 van de 30 in dienst bij een kritiek incident; speling van een kritiek incident 241–546 s). Dat is precies waar herpositioneren moet helpen.
+- **De A1-validator keurt het plan af:** 180× R4 (hij kent alleen één vaardigheid) en 38× P5 (een route begint na een pauze aan de kazerne). Dat is de validator-stap (A2-34), de volgende bouwstap.
+
+**Resultaat:** 1298 tests slagen (de 1000 willekeurige events zijn elk een aparte test).

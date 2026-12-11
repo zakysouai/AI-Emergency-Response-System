@@ -1,8 +1,9 @@
 """One planning event as a constraint optimization problem (design choices 6-8).
 
 Variables are the incidents to plan; a value is (responder, position in that
-responder's chain of tasks). Hard constraints: the responder has the required
-capability, every leg of its chain is reachable, and it handles one incident
+responder's chain of tasks). Hard constraints: the responder has every skill the
+incident needs (T0: one responder, no teams yet, A2-5), it only departs while on
+duty (A2-10), every leg of its chain is reachable, and it handles one incident
 at a time. Every solution is scored with the tuple
 
     (#Critical on time, #High, #Medium, #Low, #handled, -total response time)
@@ -13,6 +14,13 @@ and late incidents still get the best remaining place.
 Branch-and-bound is valid because inserting an incident into a chain never
 makes the tasks after it earlier (UCS distances obey the triangle inequality),
 so the score of a partial solution can only drop as more incidents are added.
+With shifts this needs two more assumptions: every node can reach every other
+node, and a break between two shifts is longer than any trip. Otherwise an
+inserted task that pushes a responder past the end of its shift (so it leaves
+from its station in the next one) could make a later task earlier, or even make
+an unreachable one reachable (found by the brute-force tests on a dead-end node).
+In the supplied city all pairs are reachable, every break is 2 h and the longest
+trip is 1426 s.
 """
 
 from __future__ import annotations
@@ -20,8 +28,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Mapping, Sequence
 
-from emergency.data import Incident, Priority, Responder
+from emergency.data import ALWAYS_ON_DUTY, Incident, Priority, Responder, Shifts
 from emergency.search import ShortestPaths
+
+from .duty import earliest_departure
 
 Score = tuple[float, ...]  # one count per priority, #handled, -total response time
 _SIZE = len(Priority) + 2
@@ -32,6 +42,12 @@ _ZERO: Score = (0.0,) * _SIZE
 class ResponderState:
     free_at: float  # when the responder has finished every task that stays fixed
     location: str  # where it is at that time
+    shifts: Shifts = ALWAYS_ON_DUTY  # when it may depart (A2-10, A2-12)
+    station: str | None = None  # where every shift starts (A2-11)
+
+    def __post_init__(self):
+        if self.shifts != ALWAYS_ON_DUTY and self.station is None:
+            raise ValueError("a responder with shifts needs a station to start them from")
 
 
 @dataclass(frozen=True)
@@ -54,18 +70,24 @@ class EventSolution:
 
 def _legs(state: ResponderState, chain: Sequence[Incident], now: float,
           table: Mapping[str, ShortestPaths]) -> list[tuple[Incident, str, float, float]] | None:
-    """(incident, from, departure, arrival) per task; None if a leg is unreachable.
+    """(incident, from, departure, arrival) per task; None if a leg is impossible.
 
-    A responder leaves as soon as it is free, but never before `now`.
+    A responder leaves as soon as it is free and on duty, but never before `now`;
+    after a break it leaves from its station. Impossible: no shift left to depart
+    in, or the incident cannot be reached.
     """
-    free, location = max(state.free_at, now), state.location
+    free, location = state.free_at, state.location
     legs = []
     for incident in chain:
-        travel = table[location].time_to(incident.location)
+        start = earliest_departure(state.shifts, state.station, location, free, now)
+        if start is None:
+            return None
+        departure, origin = start
+        travel = table[origin].time_to(incident.location)
         if travel is None:
             return None
-        legs.append((incident, location, free, free + travel))
-        free, location = free + travel + incident.time_required, incident.location
+        legs.append((incident, origin, departure, departure + travel))
+        free, location = departure + travel + incident.time_required, incident.location
     return legs
 
 
@@ -103,7 +125,8 @@ def solve_event(now: float, incidents: Sequence[Incident], responders: Sequence[
                 states: Mapping[str, ResponderState], table: Mapping[str, ShortestPaths],
                 node_limit: int = 100_000) -> EventSolution:
     """Best chains for `incidents`, starting from the given responder states."""
-    candidates = {inc.id: [r.id for r in responders if r.can_handle(inc.required_capability)]
+    # T0 (A2-5): a single responder must hold every skill the incident needs.
+    candidates = {inc.id: [r.id for r in responders if inc.skills <= r.capabilities]
                   for inc in incidents}
     # Most urgent first, then the tightest deadline, then the fewest options (MRV-like).
     order = sorted(incidents, key=lambda i: (i.priority.rank, i.deadline, len(candidates[i.id]), i.id))
